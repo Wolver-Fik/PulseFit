@@ -1,8 +1,8 @@
-﻿// Guarda la app en el dispositivo para que abra sin conexiÃ³n.
-// Si cambiÃ¡s algÃºn archivo, subÃ­ la versiÃ³n nueva y cambiÃ¡ el nÃºmero de CACHE para que se actualice.
+// Guarda la app en el dispositivo para que abra sin conexión.
+// Si cambiás algún archivo, subí la versión nueva y cambiá el número de CACHE para que se actualice.
 /* Etapa 1: sube la version con cada cambio. activate solo purga CacheStorage:
    nunca elimina IndexedDB (pulsefit_db) ni localStorage. */
-var CACHE = 'pulsefit-v30';
+var CACHE = 'pulsefit-v38';
 var SHELL = [
   './',
   './index.html',
@@ -53,7 +53,7 @@ self.addEventListener('fetch', function (e) {
 
   var url = new URL(req.url);
 
-  // Network-First para peticiones de navegaciÃ³n y archivos HTML
+  // Network-First para peticiones de navegación y archivos HTML
   var isHtmlOrNav = req.mode === 'navigate' ||
                     req.destination === 'document' ||
                     (req.headers.get('accept') && req.headers.get('accept').indexOf('text/html') !== -1) ||

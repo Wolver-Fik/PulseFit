@@ -1240,6 +1240,77 @@
   function say(id, t, err) { var m = $(id); if (m) { m.textContent = t || ''; m.className = 'msg' + (err ? ' err' : ''); } }
   function did(s) { return !!(days[s] && days[s].exercised); }
 
+  // Un día puede estar entrenado por cardio, por pesas o por ambos. El estado
+  // de pesas se guarda en el registro del día (`weightsDone`) y, para copias
+  // antiguas sin esa marca, se deduce de las series registradas en `lifts`.
+  function liftsOnDate(dateIso) {
+    if (!dateIso) return [];
+    if (Storage.getLiftsByDate) return Storage.getLiftsByDate(lifts, dateIso) || [];
+    var out = [];
+    Object.keys(lifts || {}).forEach(function (id) {
+      var v = lifts[id];
+      if (v && v.date === dateIso) out.push({ id: id, v: v });
+    });
+    return out;
+  }
+
+  function cardioDoneOn(dateIso) {
+    return !!(dateIso && days[dateIso] && days[dateIso].exercised);
+  }
+
+  function weightsDoneOn(dateIso) {
+    var record = dateIso ? days[dateIso] : null;
+    if (record && typeof record.weightsDone === 'boolean') return record.weightsDone;
+    return liftsOnDate(dateIso).length > 0;
+  }
+
+  function trainingKindsFor(dateIso) {
+    return { cardio: cardioDoneOn(dateIso), weights: weightsDoneOn(dateIso) };
+  }
+
+  function isTrainedDate(dateIso) {
+    var kinds = trainingKindsFor(dateIso);
+    return kinds.cardio || kinds.weights;
+  }
+
+  function kindLabelFor(kinds) {
+    if (kinds.cardio && kinds.weights) return t('kindBoth');
+    if (kinds.cardio) return t('tabCardio');
+    if (kinds.weights) return t('tabWeights');
+    return '';
+  }
+
+  function kindClassFor(kinds) {
+    if (kinds.cardio && kinds.weights) return 'both';
+    if (kinds.cardio) return 'cardio';
+    if (kinds.weights) return 'weights';
+    return '';
+  }
+
+  function collectTrainedDates() {
+    var set = {};
+    Object.keys(days || {}).forEach(function (date) {
+      if (isTrainedDate(date)) set[date] = true;
+    });
+    Object.keys(lifts || {}).forEach(function (id) {
+      var v = lifts[id];
+      var date = v && (v.date || '');
+      if (date && isTrainedDate(date)) set[date] = true;
+    });
+    return Object.keys(set).sort();
+  }
+
+  // El formulario de cardio guarda el registro completo del día. Estos campos
+  // no forman parte de ese formulario, así que se conservan al editar o mover
+  // una sesión para no perder la marca de pesas.
+  function copyWeightsCompletion(target, source) {
+    if (!target || !source) return target;
+    ['weightsDone', 'weightsDoneAt', 'weightsDoneAuto', 'weightsDoneOptOut', 'weightsRoutine'].forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(source, key)) target[key] = source[key];
+    });
+    return target;
+  }
+
   /* ---------- modales accesibles ----------
      Gestión ligera de foco para TODOS los diálogos: ficha de ejercicio,
      plantillas/respaldos/confirmaciones y diálogos inyectados (guía iOS).
@@ -1766,6 +1837,7 @@
     armedDelete = null;
     var wasEditing = editing && ((kind === 'day' && editing.type === 'day' && editing.key === id) ||
       (kind === 'lift' && editing.type === 'lift' && editing.key === id));
+    var changedLiftDate = null;
     if (kind === 'day') {
       if (Storage.deleteDay) Storage.deleteDay(days, id);
       else { delete days[id]; save(LS_DAYS, days); }
@@ -1773,9 +1845,11 @@
       if (Storage.deleteMeasure) Storage.deleteMeasure(measures, id);
       else { delete measures[id]; save(LS_MEASURES, measures); }
     } else {
+      if (lifts[id]) changedLiftDate = liftDate(lifts[id]);
       if (Storage.deleteLift) Storage.deleteLift(lifts, id);
       else { delete lifts[id]; save(LS_LIFTS, lifts); }
     }
+    if (changedLiftDate) syncWeightsRoutineCompletion(changedLiftDate);
     if (wasEditing) {
       setEditing(null);
       clearForm();
@@ -1798,6 +1872,8 @@
   }
 
   function handleHistoryAction(e) {
+    var finish = e.target && e.target.closest ? e.target.closest('[data-finish-routine]') : null;
+    if (finish) { toggleWeightsRoutineDone(finish.getAttribute('data-finish-routine')); return; }
     var toggle = e.target && e.target.closest ? e.target.closest('[data-toggle-detail]') : null;
     if (toggle) { toggleHistDetail(toggle); return; }
     var btn = e.target && e.target.closest ? e.target.closest('button') : null;
@@ -1827,19 +1903,22 @@
   function renderSelectedLifts(date) {
     var box = $('selectedLifts');
     if (!box) return;
-    var list = (Storage.getLiftsByDate && Storage.getLiftsByDate(lifts, date)) || [];
+    var list = liftsOnDate(date);
+    var finishHtml = (date && date <= todayIso()) ? finishRoutineButtonHtml(date) : '';
+    var listHtml;
     if (!list.length) {
-      box.innerHTML = '<p class="empty">' + esc(t('noLiftsOnDate')) + '</p>';
-      return;
+      listHtml = '<p class="empty">' + esc(t('noLiftsOnDate')) + '</p>';
+    } else {
+      listHtml = list.map(function (it) {
+        var v = it.v;
+        return '<div class="selected-lift"><div class="what">' +
+          exerciseLink(v.exerciseKey || v.ejercicio, exerciseDisplayName(v.ejercicio)) +
+          ' <small>· ' + esc(getTypeLabel(v.tipo)) + '</small><br>' +
+          fmt(num(v.series), 0) + ' × ' + fmt(num(v.reps), 0) + ' ' + t('withConnector') + ' ' + fmt(num(v.kg), 1) + ' kg</div>' +
+          actionButtons('lift', it.id, v.ejercicio) + '</div>';
+      }).join('');
     }
-    box.innerHTML = list.map(function (it) {
-      var v = it.v;
-      return '<div class="selected-lift"><div class="what">' +
-        exerciseLink(v.exerciseKey || v.ejercicio, exerciseDisplayName(v.ejercicio)) +
-        ' <small>· ' + esc(getTypeLabel(v.tipo)) + '</small><br>' +
-        fmt(num(v.series), 0) + ' × ' + fmt(num(v.reps), 0) + ' ' + t('withConnector') + ' ' + fmt(num(v.kg), 1) + ' kg</div>' +
-        actionButtons('lift', it.id, v.ejercicio) + '</div>';
-    }).join('');
+    box.innerHTML = finishHtml + listHtml;
   }
 
   function updateWorkoutDateUI() {
@@ -1865,6 +1944,10 @@
       notice.textContent = isToday ? '' : t('editingPastDay').replace('{date}', fmtDate(date));
     }
     renderSelectedLifts(date);
+    renderTodayPlan();
+    renderWeekStrip();
+    renderTodayRoutine();
+    renderSuggestedCardio();
   }
 
   function setWorkoutDate(date, opts) {
@@ -2059,8 +2142,53 @@
     return { weekdays: {}, dates: {} };
   }
 
+  function isLegacySplitHeaderEntry(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    var weights = String(entry.weights || '').trim();
+    if (weights.indexOf('split:') === 0) return true;
+    if (entry.templateId || /^template:/i.test(weights) || /^routine:/i.test(weights)) {
+      return false;
+    }
+    var name = String(entry.name || '').trim().toLocaleLowerCase();
+    if (!name) return false;
+    var headerNames = {};
+    SUPPORTED_LANGS.forEach(function (lang) {
+      var dict = I18N[lang];
+      if (!dict) return;
+      ['splitCurrent', 'splitPpl', 'splitUpperLower', 'splitFullBody'].forEach(function (k) {
+        if (dict[k]) headerNames[String(dict[k]).trim().toLocaleLowerCase()] = true;
+      });
+      if (dict.splitNames) {
+        Object.keys(dict.splitNames).forEach(function (sk) {
+          if (dict.splitNames[sk]) headerNames[String(dict.splitNames[sk]).trim().toLocaleLowerCase()] = true;
+        });
+      }
+    });
+    return !!headerNames[name];
+  }
+
+  function stripLegacySplitHeaders(plan) {
+    var changed = false;
+    if (!plan || typeof plan !== 'object') return false;
+    ['weekdays', 'dates'].forEach(function (scope) {
+      var src = plan[scope];
+      if (!src || typeof src !== 'object') return;
+      Object.keys(src).forEach(function (k) {
+        if (isLegacySplitHeaderEntry(src[k])) {
+          delete src[k];
+          changed = true;
+        }
+      });
+    });
+    return changed;
+  }
+
   function normalizePlan(p) {
-    if (Storage.normalizePlan) return Storage.normalizePlan(p);
+    if (Storage.normalizePlan) {
+      var normalized = Storage.normalizePlan(p);
+      stripLegacySplitHeaders(normalized);
+      return normalized;
+    }
     var out = defaultPlan();
     if (!p || typeof p !== 'object') return out;
     ['weekdays', 'dates'].forEach(function (scope) {
@@ -2085,6 +2213,7 @@
         }
       });
     });
+    stripLegacySplitHeaders(out);
     return out;
   }
 
@@ -2179,11 +2308,15 @@
     if (!opt && raw.name) opt = findRoutineOption(raw.name);
     if (opt) {
       var pieces = /^routine:([^:]+):(\d+)$/.exec(opt.value);
+      var splitMatch = /^split:(.+)$/.exec(opt.value);
+      var optSplit = pieces ? pieces[1] : (splitMatch && SPLIT_DAYS[splitMatch[1]] ? splitMatch[1] : routineConfig.split);
+      var optDays = SPLIT_DAYS[optSplit] || [];
+      var optDay = pieces ? +pieces[2] : (optDays.indexOf(wd) >= 0 ? wd : (optDays[0] != null ? optDays[0] : wd));
       return {
         name: opt.name,
         optionValue: opt.value,
-        split: pieces ? pieces[1] : routineConfig.split,
-        dayKey: pieces ? +pieces[2] : wd,
+        split: optSplit,
+        dayKey: optDay,
         assigned: true
       };
     }
@@ -2239,7 +2372,7 @@
     var name;
     if (weightsPart && cardioPart) name = weightsPart.name + ' + ' + cardioPart.name;
     else if (weightsPart) name = weightsPart.name;
-    else if (cardioPart) name = cardioPart.name;
+    else if (cardioPart) name = t('planSoloCardio') + ' · ' + getCardioGoalName(cardioConfig.goal);
     else name = t('planRest');
 
     return {
@@ -2379,12 +2512,8 @@
     splitKeys.forEach(function (splitKey) {
       var splitName = getSplitName(splitKey);
       var splitOptionName = splitLongName(splitKey);
-      raw.push({
-        id: 'split:' + splitKey,
-        name: splitOptionName,
-        qualifier: '',
-        aliases: [splitOptionName, splitName]
-      });
+      builtInNames[splitOptionName.toLocaleLowerCase()] = true;
+      builtInNames[splitName.toLocaleLowerCase()] = true;
       var dayNames = t('dayNames') || [];
       (SPLIT_DAYS[splitKey] || []).slice().sort(function (a, b) { return (+a) - (+b); }).forEach(function (dayKey) {
         var sess = getSplitSessionInfo(splitKey, dayKey) || {};
@@ -2454,7 +2583,7 @@
   function planModeName(raw) {
     if (!raw || raw.mode === 'auto') return t('planAuto');
     if (raw.mode === 'rest') return t('planRest');
-    if (raw.mode === 'cardio') return cardioPlanName();
+    if (raw.mode === 'cardio') return t('planSoloCardio') + ' · ' + getCardioGoalName(cardioConfig.goal);
     if (raw.mode === 'combo') {
       var w = explicitWeightsPart(raw, 0) || defaultComboWeightsPart(0);
       return w ? (w.name + ' + ' + cardioPlanName()) : (t('tabWeights') + ' + ' + t('tabCardio'));
@@ -2466,7 +2595,7 @@
   function optionName(value) {
     if (value === 'auto') return t('planAuto');
     if (value === 'rest') return t('planRest');
-    if (value === 'cardio') return t('tabCardio');
+    if (value === 'cardio') return t('planSoloCardio');
     if (value === 'combo') return t('tabWeights') + ' + ' + t('tabCardio');
     var opt = findRoutineOption(value);
     return opt ? opt.name : t('planRoutine');
@@ -2512,6 +2641,69 @@
     return opt ? opt.value : 'auto';
   }
 
+  function persistWeeklyPlan() {
+    window.PulseFit.weeklyPlan = weeklyPlan;
+    if (Storage.savePlan) Storage.savePlan(weeklyPlan); else save(LS_PLAN, weeklyPlan);
+  }
+
+  // Los overrides por fecha son puntuales. Cuando el Plan semanal cambia para
+  // un día de la semana, se retiran los antiguos de ese mismo día para que no
+  // tapen la nueva asignación en "Plan de hoy" ni en el calendario.
+  function weekdayOfDateKey(dateKey) {
+    return validIso(dateKey) ? dow(parse(dateKey)) : -1;
+  }
+
+  function clearPlanDateOverridesForWeekday(wd) {
+    var target = Number(wd);
+    if (!isFinite(target) || target < 0 || target > 6) return false;
+    var removed = false;
+    Object.keys(weeklyPlan.dates || {}).forEach(function (dateKey) {
+      if (weekdayOfDateKey(dateKey) === target) {
+        delete weeklyPlan.dates[dateKey];
+        removed = true;
+      }
+    });
+    return removed;
+  }
+
+  function planEntryLinkedToSplit(raw, split) {
+    if (!raw || !split) return false;
+    var value = String(raw.weights || '');
+    if (value === 'split:' + split) return true;
+    var match = /^routine:([^:]+):(\d+)$/.exec(value);
+    return !!(match && match[1] === split);
+  }
+
+  // Si la división activa cambia, los días del Plan semanal que apuntaban a la
+  // división anterior se reapuntan a la nueva. Así el plan no queda congelado
+  // con una rutina que el usuario ya no tiene seleccionada.
+  function syncPlanForSplit(oldSplit, newSplit) {
+    if (!oldSplit || !newSplit || oldSplit === newSplit) return false;
+    var changed = false;
+    function syncScope(scope, isDates) {
+      Object.keys(scope || {}).forEach(function (key) {
+        var raw = scope[key];
+        if (!planEntryLinkedToSplit(raw, oldSplit)) return;
+        if (String(raw.weights || '') === 'split:' + oldSplit) {
+          delete scope[key];
+          changed = true;
+          return;
+        }
+        var wd = isDates ? weekdayOfDateKey(key) : Number(key);
+        if (wd < 0 || wd > 6) return;
+        var option = weightsOptionForWeekday(wd) || defaultComboWeightsPart(wd);
+        if (!option) return;
+        raw.weights = option.optionValue;
+        raw.name = option.name;
+        delete raw.templateId;
+        changed = true;
+      });
+    }
+    syncScope(weeklyPlan.weekdays, false);
+    syncScope(weeklyPlan.dates, true);
+    return changed;
+  }
+
   function savePlanValue(scope, key, value) {
     var target = (scope === 'dates') ? weeklyPlan.dates : weeklyPlan.weekdays;
     if (value === 'auto') {
@@ -2525,13 +2717,177 @@
       if (value.indexOf('template:') === 0) entry.templateId = value.slice(9);
       target[key] = entry;
     }
-    window.PulseFit.weeklyPlan = weeklyPlan;
-    if (Storage.savePlan) Storage.savePlan(weeklyPlan); else save(LS_PLAN, weeklyPlan);
+    // El Plan semanal manda: al editar un día se descartan los overrides
+    // viejos (dayOverrides / fechas) que podrían contradecirlo.
+    if (scope === 'weekdays') clearPlanDateOverridesForWeekday(key);
+    persistWeeklyPlan();
   }
 
   function trainedOn(dateIso) {
-    if (did(dateIso)) return true;
-    return !!(Storage.getLiftsByDate && Storage.getLiftsByDate(lifts, dateIso).length);
+    return isTrainedDate(dateIso);
+  }
+
+  // Devuelve la sesión de pesas que corresponde a una fecha concreta. Se usa
+  // tanto para el botón de rutina finalizada como para detectar automáticamente
+  // cuándo se completaron todos los ejercicios planificados.
+  function getWeightsPlanForDate(dateIso) {
+    var key = validIso(dateIso) ? dateIso : todayIso();
+    var wd = dow(parse(key));
+    var entry = resolvePlanEntry(key);
+    if (!entry || entry.mode === 'rest') return null;
+    var weightsPart = entry.parts && entry.parts.weights;
+    // En un día "Solo Cardio" la pestaña Pesas sigue mostrando una rutina
+    // disponible y permite finalizarla si el usuario decide entrenar fuerza.
+    if (!weightsPart && entry.mode === 'cardio') {
+      weightsPart = weightsOptionForWeekday(wd) || defaultComboWeightsPart(wd);
+    }
+    if (!weightsPart) return null;
+
+    var exSplit = weightsPart.split || routineConfig.split;
+    var exDay = weightsPart.dayKey != null ? weightsPart.dayKey : wd;
+    if (!SPLIT_DAYS[exSplit]) { exSplit = routineConfig.split; exDay = wd; }
+
+    var templateDay = weightsPart.templateId ? templateExercisesForDay(weightsPart.templateId, wd) : null;
+    var exercises = templateDay ? templateDay.exercises :
+      getDayExercises(exSplit, exDay, routineConfig.equipment, routineConfig.goal);
+
+    return {
+      date: key,
+      entry: entry,
+      name: weightsPart.name || (templateDay && templateDay.name) || t('planRoutine'),
+      exercises: exercises || []
+    };
+  }
+
+  function liftsSummaryForDate(dateIso) {
+    var out = {};
+    liftsOnDate(dateIso).forEach(function (item) {
+      var v = item.v || {};
+      var raw = v.exerciseKey || v.ejercicio;
+      var key = getCanonicalExerciseKey(raw);
+      if (!key) return;
+      if (!out[key]) out[key] = { series: 0, reps: 0, kg: 0, count: 0, name: v.ejercicio || raw || key };
+      out[key].series += num(v.series);
+      out[key].reps += num(v.series) * num(v.reps);
+      out[key].kg += num(v.series) * num(v.reps) * num(v.kg);
+      out[key].count += 1;
+    });
+    return out;
+  }
+
+  function plannedSetsFromSetsReps(setsReps) {
+    var match = /^(\d+)/.exec(String(setsReps || '').trim());
+    var sets = match ? +match[1] : 1;
+    return sets > 0 ? sets : 1;
+  }
+
+  function allPlannedWeightsDone(dateIso, plan) {
+    var session = plan || getWeightsPlanForDate(dateIso);
+    if (!session || !session.exercises.length) return false;
+    var done = liftsSummaryForDate(dateIso);
+    return session.exercises.every(function (ex) {
+      var key = getCanonicalExerciseKey(ex.key || ex.name);
+      var logged = done[key];
+      if (!logged) return false;
+      return logged.series >= plannedSetsFromSetsReps(ex.setsReps);
+    });
+  }
+
+  function finishRoutineButtonHtml(dateIso) {
+    var plan = getWeightsPlanForDate(dateIso);
+    if (!plan || !plan.exercises.length) return '';
+    var isToday = dateIso === todayIso();
+    var done = weightsDoneOn(dateIso);
+    var record = days[dateIso];
+    var label = done
+      ? t(isToday ? 'finishRoutineDone' : 'finishRoutineDayDone')
+      : t(isToday ? 'finishRoutineToday' : 'finishRoutineDay');
+    var hint = '';
+    if (done && record && record.weightsDoneAuto) hint = t('finishRoutineAutoHint');
+    else if (!done) hint = t('finishRoutineHint');
+
+    return '<div class="finish-routine-wrap">' +
+      '<button type="button" class="btn-finish-routine' + (done ? ' done' : '') + '"' +
+        ' data-finish-routine="' + attr(dateIso) + '" aria-pressed="' + (done ? 'true' : 'false') + '">' +
+        (done ? '<span class="finish-routine-check" aria-hidden="true">✓</span>' : '') +
+        '<span>' + esc(label) + '</span>' +
+      '</button>' +
+      (hint ? '<p class="finish-routine-hint">' + esc(hint) + '</p>' : '') +
+    '</div>';
+  }
+
+  function persistWeightsDone(dateIso, done, opts) {
+    opts = opts || {};
+    var record = days[dateIso];
+    if (!record) {
+      if (!done && !opts.optOut) return false;
+      record = { date: dateIso, exercised: false };
+    }
+
+    record.weightsDone = !!done;
+    if (done) {
+      record.weightsDoneAt = Date.now();
+      record.weightsDoneAuto = !!opts.auto;
+      delete record.weightsDoneOptOut;
+      var plan = getWeightsPlanForDate(dateIso);
+      if (plan && plan.name) record.weightsRoutine = plan.name;
+    } else {
+      delete record.weightsDoneAt;
+      delete record.weightsDoneAuto;
+      delete record.weightsRoutine;
+      if (opts.optOut) record.weightsDoneOptOut = true;
+      else delete record.weightsDoneOptOut;
+    }
+
+    var hasOtherData = !!(record.exercised || num(record.km) || num(record.kcal) ||
+      num(record.steps) || num(record.minutes) || hasMealContent(record) ||
+      String(record.notes || '').trim() || String(record.entreno || '').trim() ||
+      liftsOnDate(dateIso).length);
+    if (!done && !hasOtherData) {
+      if (Storage.deleteDay) Storage.deleteDay(days, dateIso);
+      else { delete days[dateIso]; save(LS_DAYS, days); }
+      return true;
+    }
+
+    if (Storage.saveDay) Storage.saveDay(days, dateIso, record);
+    else { days[dateIso] = record; save(LS_DAYS, days); }
+    return true;
+  }
+
+  // Marca la rutina al completar todos los ejercicios. Si una marca automática
+  // deja de ser válida (por ejemplo al borrar una serie), se retira sola; una
+  // marca manual del usuario nunca se borra automáticamente.
+  function syncWeightsRoutineCompletion(dateIso) {
+    var plan = getWeightsPlanForDate(dateIso);
+    if (!plan || !plan.exercises.length) return false;
+    var record = days[dateIso];
+    var complete = allPlannedWeightsDone(dateIso, plan);
+    if (complete) {
+      // Si el usuario deshizo la marca, se respeta hasta que cambie la rutina
+      // registrada (por ejemplo, al borrar o volver a añadir una serie).
+      if (record && record.weightsDoneOptOut) return false;
+      if (!record || record.weightsDone !== true) {
+        persistWeightsDone(dateIso, true, { auto: true });
+      }
+      return true;
+    }
+    if (record && record.weightsDoneOptOut) {
+      delete record.weightsDoneOptOut;
+      if (Storage.saveDay) Storage.saveDay(days, dateIso, record);
+      else { days[dateIso] = record; save(LS_DAYS, days); }
+    }
+    if (record && record.weightsDone === true && record.weightsDoneAuto) {
+      persistWeightsDone(dateIso, false, { auto: true });
+    }
+    return false;
+  }
+
+  function toggleWeightsRoutineDone(dateIso) {
+    var key = Storage.normalizeDate ? Storage.normalizeDate(dateIso) : (dateIso || todayIso());
+    if (key > todayIso()) return;
+    var next = !weightsDoneOn(key);
+    persistWeightsDone(key, next, { auto: false, optOut: !next });
+    render();
   }
 
   function renderCalendar() {
@@ -2551,15 +2907,25 @@
     for (var i = 0; i < 42; i++) {
       var d = addDays(start, i), s = iso(d);
       var p = resolvePlanEntry(s);
-      var cls = 'cal-day' + (d.getMonth() !== m ? ' other' : '') + (trainedOn(s) ? ' trained' : '') +
+      var kinds = trainingKindsFor(s);
+      var trained = kinds.cardio || kinds.weights;
+      var kindCls = kindClassFor(kinds);
+      var cls = 'cal-day' + (d.getMonth() !== m ? ' other' : '') + (trained ? ' trained' : '') +
+        (kindCls ? ' kind-' + kindCls : '') +
         (p.mode === 'rest' ? ' rest' : '') + (p.mode === 'combo' ? ' combo' : '') +
         (s === ts ? ' today' : '') + (s === selectedCalDate ? ' selected' : '');
-      var mark = trainedOn(s) ? '✓' : (p.mode === 'rest' ? '–' : (p.mode === 'combo' ? '+' : '·'));
+      var mark = trained ? '✓' : (p.mode === 'rest' ? '–' : (p.mode === 'combo' ? '+' : '·'));
       var recorded = compactCardioSummary(days[s]);
-      var calLabel = p.name + (recorded ? ' · ' + recorded : '');
+      var kindLabel = kindLabelFor(kinds);
+      var calLabel = p.name + (recorded ? ' · ' + recorded : '') +
+        (kindLabel ? ' · ' + t('planLegendTrained') + ': ' + kindLabel : '');
+      var kindDots = trained ? '<span class="cal-kinds" aria-hidden="true">' +
+        (kinds.cardio ? '<i class="cal-kind cardio"></i>' : '') +
+        (kinds.weights ? '<i class="cal-kind weights"></i>' : '') +
+        '</span>' : '';
       html += '<button type="button" class="' + cls + '" data-cal-date="' + attr(s) + '"' +
         ' title="' + attr(calLabel) + '" aria-label="' + attr(fmtDate(s) + ' · ' + calLabel) + '"><span class="cal-num">' + d.getDate() + '</span>' +
-        '<span class="cal-mark" aria-hidden="true">' + mark + '</span></button>';
+        '<span class="cal-mark" aria-hidden="true">' + mark + '</span>' + kindDots + '</button>';
     }
     grid.innerHTML = html;
     renderCalendarDayEditor();
@@ -2576,7 +2942,7 @@
     if ($('calDayClear')) $('calDayClear').hidden = !weeklyPlan.dates[selectedCalDate];
     if ($('calDaySummary')) {
       var summary = t('planCurrent') + ': ' + entry.name;
-      if (entry.parts && entry.parts.cardio) {
+      if (entry.mode !== 'cardio' && entry.parts && entry.parts.cardio) {
         summary += ' · ' + t('planCardioAssigned') + ': ' + getCardioGoalName(entry.parts.cardio.goal || cardioConfig.goal);
         var equipDetail = cardioPlanDetail(3);
         if (equipDetail) summary += ' (' + equipDetail + ')';
@@ -2585,8 +2951,15 @@
       if (recorded) summary += ' · ' + recorded;
       if (entry.source === 'auto') summary += ' · ' + t('planAuto');
       else if (entry.source === 'date') summary += ' · ' + t('planSpecificDay');
-      if (trainedOn(selectedCalDate)) summary += ' · ' + t('planLegendTrained');
+      if (trainedOn(selectedCalDate)) {
+        summary += ' · ' + t('planLegendTrained');
+        var selectedKind = kindLabelFor(trainingKindsFor(selectedCalDate));
+        if (selectedKind) summary += ': ' + selectedKind;
+      }
       $('calDaySummary').textContent = summary;
+    }
+    if ($('calDayFinish')) {
+      $('calDayFinish').innerHTML = selectedCalDate <= todayIso() ? finishRoutineButtonHtml(selectedCalDate) : '';
     }
   }
 
@@ -2594,7 +2967,8 @@
   // que antes se cortaban con "..." en la columna derecha del plan semanal.
   function weekPlanTagsHtml(entry) {
     var chips = [], parts = entry.parts || {};
-    var cardioName = (parts.cardio && parts.cardio.name) ? parts.cardio.name : t('tabCardio');
+    var cardioName = (entry.mode === 'cardio' && entry.name) ? entry.name :
+      ((parts.cardio && parts.cardio.name) ? parts.cardio.name : t('tabCardio'));
     if (parts.weights && parts.weights.name) {
       chips.push({ label: parts.weights.name, title: parts.weights.name });
     }
@@ -2635,23 +3009,39 @@
   function renderTodayPlan() {
     var bar = $('todayPlanBar');
     if (!bar) return;
-    var entry = resolvePlanEntry(todayIso());
+    var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
+    var entry = resolvePlanEntry(activeDate);
     var tag = $('todayPlanTag'), info = $('todayPlanInfo'), btn = $('btnTodayPlanGo');
     var tagLabel = entry.mode === 'rest' ? t('planRest') :
       (entry.mode === 'combo' ? (t('tabWeights') + ' + ' + t('tabCardio')) :
-        (entry.mode === 'cardio' ? t('tabCardio') : t('planRoutine')));
+        (entry.mode === 'cardio' ? t('planSoloCardio') : t('planRoutine')));
     if (tag) {
       tag.className = 'tag ' + (entry.mode === 'rest' ? 'no' : 'yes');
       tag.textContent = tagLabel;
     }
     if (info) {
-      var text = t('planTodayPrefix') + ': ' + entry.name;
-      if (entry.parts && entry.parts.cardio) {
+      var sessionLabel = entry.name;
+      if (entry.parts && entry.parts.weights) {
+        var weightsPlan = getWeightsPlanForDate(activeDate);
+        var exNames = (weightsPlan && weightsPlan.exercises || []).map(function (ex) {
+          var exObj = EX_NAME_MAP[ex.key];
+          return exObj ? getExerciseName(ex.key, curLang) : (ex.name || ex.key);
+        }).filter(Boolean);
+        if (exNames.length) {
+          if (entry.mode === 'combo' && entry.parts.cardio && entry.parts.weights.name) {
+            sessionLabel = entry.parts.weights.name + ' · ' + exNames.join(', ') + ' + ' + entry.parts.cardio.name;
+          } else {
+            sessionLabel = entry.name + ' · ' + exNames.join(', ');
+          }
+        }
+      }
+      var text = t('planTodayPrefix') + ': ' + sessionLabel;
+      if (entry.mode !== 'cardio' && entry.parts && entry.parts.cardio) {
         text += ' · ' + t('planCardioAssigned') + ': ' + getCardioGoalName(entry.parts.cardio.goal || cardioConfig.goal);
       }
       if (entry.source === 'date') text += ' · ' + t('planSpecificDay');
       else if (entry.auto) text += ' · ' + t('planAuto');
-      if (trainedOn(todayIso())) text += ' · ' + t('planDoneToday');
+      if (trainedOn(activeDate)) text += ' · ' + t('planDoneToday');
       info.textContent = text;
     }
     if (btn) {
@@ -2660,6 +3050,30 @@
       btn.setAttribute('data-plan-target', entry.mode === 'cardio' ? 'cardio' :
         (entry.mode === 'routine' || entry.mode === 'combo' ? 'pesas' : 'plan'));
     }
+  }
+
+  // Banner sutil que informa cuando la pestaña abierta no coincide con el Plan
+  // semanal. No oculta nada: solo contextualiza la sesión que ya está visible.
+  function planModeBannerHtml(tab) {
+    var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
+    var entry = resolvePlanEntry(activeDate);
+    var message = '', target = '', action = '';
+    if (tab === 'weights' && entry.mode === 'cardio') {
+      message = t('planBannerCardioOnly');
+      target = 'cardio';
+      action = t('planBannerGoCardio');
+    } else if (tab === 'cardio' && entry.mode === 'routine') {
+      message = t('planBannerWeightsOnly');
+      target = 'pesas';
+      action = t('planBannerGoWeights');
+    } else {
+      return '';
+    }
+    return '<div class="plan-banner" role="status">' +
+      '<span class="plan-banner-text">' + esc(message) + '</span>' +
+      '<button type="button" class="btn-subtle plan-banner-go" onclick="window.PulseFit.showTab(\'' + target + '\')">' +
+        esc(action) + '</button>' +
+    '</div>';
   }
 
   /* ---------- comparación de periodos ---------- */
@@ -2680,13 +3094,14 @@
     Object.keys(days).forEach(function (date) {
       var r = days[date];
       if (!r || date < range.start || date > range.end) return;
-      if (r.exercised) trained[date] = 1;
+      if (isTrainedDate(date)) trained[date] = 1;
       minutes += num(r.minutes);
     });
     Object.keys(lifts).forEach(function (id) {
       var v = lifts[id];
       if (!v || v.date < range.start || v.date > range.end) return;
-      trained[v.date] = 1;
+      // Respeta un día de pesas desmarcado manualmente aunque tenga series.
+      if (isTrainedDate(v.date)) trained[v.date] = 1;
       volume += num(v.series) * num(v.reps) * num(v.kg);
     });
     return { workouts: Object.keys(trained).length, minutes: minutes, volume: volume };
@@ -2904,7 +3319,7 @@
     if ($('calDayClear')) $('calDayClear').addEventListener('click', function () {
       if (!selectedCalDate) return;
       delete weeklyPlan.dates[selectedCalDate];
-      if (Storage.savePlan) Storage.savePlan(weeklyPlan); else save(LS_PLAN, weeklyPlan);
+      persistWeeklyPlan();
       render();
     });
     if ($('weekPlan')) $('weekPlan').addEventListener('change', function (e) {
@@ -3040,6 +3455,7 @@
     var body = $('cardioSuggestedBody');
     if (!body) return;
 
+    var banner = planModeBannerHtml('cardio');
     var goalKey = cardioConfig.goal;
     var goalDef = CARDIO_GOALS[goalKey] || CARDIO_GOALS.fat_loss;
 
@@ -3056,7 +3472,7 @@
     var descHtml = '<div class="today-rest-box" style="margin-top:10px"><p style="margin:0;font-size:13px;color:var(--fg)">' + esc(goalDesc) + '</p></div>';
 
     if (!cardioConfig.equipment.length) {
-      body.innerHTML = descHtml + '<p class="msg" style="margin:12px 0 4px">' + esc(t('noCardioEquipAvailable')) + '</p>';
+      body.innerHTML = banner + descHtml + '<p class="msg" style="margin:12px 0 4px">' + esc(t('noCardioEquipAvailable')) + '</p>';
       return;
     }
 
@@ -3077,7 +3493,7 @@
       '</div>';
     }).join('');
 
-    body.innerHTML = descHtml + '<div class="today-ex-list">' + rowsHtml + '</div>';
+    body.innerHTML = banner + descHtml + '<div class="today-ex-list">' + rowsHtml + '</div>';
   }
 
   function renderCardioActivitySelect() {
@@ -3106,24 +3522,58 @@
     updateKcalEstimate();
   }
 
-  function renderDays() {
-    var tDay = today(), ts = iso(tDay), keys = Object.keys(days).sort(), i, s;
+  // Los días creados solo para marcar pesas no deben aparecer como "Descansó"
+  // en el historial de cardio. Se conservan si además tienen datos de cardio,
+  // comidas o notas.
+  function hasCardioDayContent(r) {
+    if (!r) return false;
+    if (r.exercised || num(r.km) || num(r.kcal) || num(r.steps) || num(r.minutes)) return true;
+    if (r.activity || r.intensity || r.distance || r.laps) return true;
+    if (r.detailFields && (r.detailFields.activity ||
+      (r.detailFields.values && Object.keys(r.detailFields.values).length))) return true;
+    if (hasMealContent(r)) return true;
+    return !!(String(r.notes || '').trim() || String(r.entreno || '').trim());
+  }
 
-    // semana actual
-    var monday = addDays(tDay, -dow(tDay)), strip = '', letters = t('weekLetters') || ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-    for (i = 0; i < 7; i++) {
-      var d = addDays(monday, i); s = iso(d);
-      var on = did(s);
-      strip += '<div class="wd"><div class="dot' + (on ? ' on' : '') + (s === ts ? ' today' : '') + (d > tDay ? ' future' : '') + '">' + (on ? '✓' : '') + '</div>' + (letters[i] || '') + '</div>';
+  function renderWeekStrip() {
+    var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
+    var activeDay = parse(activeDate);
+    var monday = addDays(activeDay, -dow(activeDay)), strip = '';
+    var letters = t('weekLetters') || ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+    var ts = todayIso();
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(monday, i), s = iso(d);
+      var entry = resolvePlanEntry(s);
+      var kinds = trainingKindsFor(s);
+      var done = kinds.cardio || kinds.weights;
+      var planned = entry.mode !== 'rest';
+      var cls = 'dot' + (done ? ' on' : (planned ? ' planned' : '')) +
+        (s === ts ? ' today' : '') + (s === activeDate ? ' selected' : '') +
+        (s > ts ? ' future' : '');
+      var kindLabel = kindLabelFor(kinds);
+      var label = fmtDate(s) + ' · ' + entry.name + (kindLabel ? ' · ' + kindLabel : '');
+      strip += '<div class="wd"><div class="' + cls + '" title="' + attr(label) +
+        '" aria-label="' + attr(label) + '">' + (done ? '✓' : '') + '</div>' + esc(letters[i] || '') + '</div>';
     }
-    $('week').innerHTML = strip;
+    if ($('week')) $('week').innerHTML = strip;
+  }
 
-    // racha
-    var streak = 0, c = did(ts) ? tDay : addDays(tDay, -1);
-    while (did(iso(c))) { streak++; c = addDays(c, -1); }
+  function renderDays() {
+    var tDay = today(), ts = iso(tDay), i, s;
+    var activeDate = (typeof currentDate === 'function') ? currentDate() : ts;
+    var activeDay = parse(activeDate);
+    var keys = Object.keys(days).sort().filter(function (k) { return hasCardioDayContent(days[k]); });
+
+    // Semana de la fecha seleccionada. Refleja el Plan semanal (borde) y las
+    // sesiones ya registradas (relleno + ✓), sin ocultar datos.
+    renderWeekStrip();
+
+    // racha: cuenta cardio, pesas finalizadas o ambas.
+    var streak = 0, c = isTrainedDate(ts) ? tDay : addDays(tDay, -1);
+    while (isTrainedDate(iso(c))) { streak++; c = addDays(c, -1); }
 
     var all = keys.map(function (k) { return days[k]; });
-    var trained = all.filter(function (r) { return r.exercised; }).length;
+    var trained = collectTrainedDates().length;
     var km = all.reduce(function (a, r) { return a + num(r.km); }, 0);
     var kcal = all.reduce(function (a, r) { return a + num(r.kcal); }, 0);
     var steps = all.reduce(function (a, r) { return a + num(r.steps); }, 0);
@@ -3132,7 +3582,7 @@
 
     $('stats').innerHTML =
       tile(streak, streak === 1 ? t('streak1') : t('streakN')) +
-      tile(trained, trained === 1 ? t('cardioSession1') : t('cardioSessionN')) +
+      tile(trained, trained === 1 ? t('workout1') : t('workoutN')) +
       tile(fmt(km, 2), t('totalKm')) +
       tile(fmt(kcal, 0), t('activeKcal')) +
       tile(fmt(steps, 0), t('steps')) +
@@ -3287,6 +3737,10 @@
       var v = $(id).value.trim(); if (v) r[id] = v;
     });
     var wasEditingDay = editing && editing.type === 'day' ? editing.key : null;
+    // El formulario de cardio no edita la marca de pesas: se conserva la que
+    // ya existiera en la fecha de destino o en el registro que se está moviendo.
+    if (wasEditingDay && wasEditingDay !== date) copyWeightsCompletion(r, days[wasEditingDay]);
+    copyWeightsCompletion(r, days[date]);
     if (wasEditingDay) {
       // Actualiza la clave exacta (y la mueve si se cambió la fecha al editar).
       if (Storage.updateDay) {
@@ -3302,6 +3756,8 @@
       days[date] = r;
       save(LS_DAYS, days);
     }
+    syncWeightsRoutineCompletion(date);
+    if (wasEditingDay && wasEditingDay !== date) syncWeightsRoutineCompletion(wasEditingDay);
     if (editing && !wasEditingDay) setEditing(null);
     if (wasEditingDay) setEditing(null);
     clearForm(true);
@@ -3326,7 +3782,7 @@
       cardioConfig.goal = this.value;
       saveCardioConfig();
       renderCardioConfigPanel();
-      renderSuggestedCardio();
+      // Los días de cardio del Plan semanal toman el nuevo objetivo al instante.
       renderPlanViews();
     });
   }
@@ -3493,11 +3949,17 @@
     var body = $('todayRoutineBody');
     if (!body) return;
 
-    var wd = dow(today());
+    var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
+    var activeDay = parse(activeDate);
+    var wd = dow(activeDay);
     var split = routineConfig.split;
     var goal = routineConfig.goal;
     var dayNames = t('dayNames') || [];
-    var planEntry = resolvePlanEntry(todayIso());
+    // Misma resolución que usa el Calendario para cada fecha: el Plan semanal
+    // define el modo real del día (solo pesos, solo cardio, ambos o descanso).
+    var planEntry = resolvePlanEntry(activeDate);
+    var weightsPart = (planEntry.parts && planEntry.parts.weights) || null;
+    var cardioPart = (planEntry.parts && planEntry.parts.cardio) || null;
 
     updateConfigBadge();
 
@@ -3506,9 +3968,14 @@
     if (restBadge) restBadge.textContent = t('suggestedRestLabel') + ': ' + goalDef.rest + 's';
     var btnSync = $('btnSyncTimerText');
     if (btnSync) btnSync.textContent = goalDef.rest + 's ' + t('timerRest').toLowerCase();
+    var todayBadge = $('todaySplitBadge');
+    if (todayBadge) {
+      var badgeSplit = (weightsPart && weightsPart.split) || split;
+      todayBadge.textContent = getSplitName(badgeSplit) + ' · ' + getGoalName(goal);
+    }
 
     // Bloque de cardio de la pestaña Cardio; se añade al final cuando el día
-    // combina pesas y cardio (o sustituye a las pesas cuando solo toca cardio).
+    // combina pesas y cardio.
     function cardioBoxHtml(part) {
       var goalKey = (part && part.goal) || cardioConfig.goal;
       var goalName = getCardioGoalName(goalKey);
@@ -3522,12 +3989,7 @@
         '</div>';
     }
 
-    if (planEntry.mode === 'cardio') {
-      body.innerHTML = cardioBoxHtml(planEntry.parts.cardio);
-      return;
-    }
-
-    if (planEntry.mode === 'rest') {
+    if (planEntry.mode === 'rest' || (!weightsPart && !cardioPart)) {
       var note = (t('splitNotes') && t('splitNotes')[split]) || t('rtNote');
       body.innerHTML =
         '<div class="today-rest-box">' +
@@ -3538,19 +4000,25 @@
       return;
     }
 
-    var weightsPart = (planEntry.parts && planEntry.parts.weights) || null;
-    var exSplit = (weightsPart && weightsPart.split) || split;
-    var exDay = (weightsPart && weightsPart.dayKey != null) ? weightsPart.dayKey : wd;
+    // Si el Plan semanal marca "Solo Cardio", la rutina de pesas igualmente se
+    // muestra para que el usuario pueda entrenar fuerza si lo decide. El banner
+    // solo informa; nunca oculta ejercicios ni el botón de finalizar.
+    var displayWeightsPart = weightsPart;
+    if (!displayWeightsPart && planEntry.mode === 'cardio') {
+      displayWeightsPart = weightsOptionForWeekday(wd) || defaultComboWeightsPart(wd);
+    }
+    var exSplit = (displayWeightsPart && displayWeightsPart.split) || split;
+    var exDay = (displayWeightsPart && displayWeightsPart.dayKey != null) ? displayWeightsPart.dayKey : wd;
     if (!SPLIT_DAYS[exSplit]) { exSplit = split; exDay = wd; }
-    var templateDay = (weightsPart && weightsPart.templateId) ? templateExercisesForDay(weightsPart.templateId, wd) : null;
-    if (!templateDay && !weightsPart && routineConfig.activeTemplateId) {
+    var templateDay = (displayWeightsPart && displayWeightsPart.templateId) ? templateExercisesForDay(displayWeightsPart.templateId, wd) : null;
+    if (!templateDay && !displayWeightsPart && routineConfig.activeTemplateId) {
       templateDay = templateExercisesForDay(routineConfig.activeTemplateId, wd);
     }
     var sess = templateDay ? { name: templateDay.name, sub: templateDay.sub } :
       (getSplitSessionInfo(exSplit, exDay) || {});
     var dayExs = templateDay ? templateDay.exercises : getDayExercises(exSplit, exDay, routineConfig.equipment, goal);
-    var assigned = !!(weightsPart && weightsPart.assigned);
-    var displayName = (weightsPart && weightsPart.name) || sess.name || t('planRoutine');
+    var assigned = !!(displayWeightsPart && displayWeightsPart.assigned);
+    var displayName = (displayWeightsPart && displayWeightsPart.name) || sess.name || t('planRoutine');
     var subText = assigned ? t('planAssignedNote') : (sess.sub || '');
     var dayHeaderHtml = '<div style="margin-bottom:6px"><h3 style="color:var(--fg);font-size:15px;margin:0">' +
       esc((dayNames[wd] || '') + ' · ' + displayName) + '</h3><p class="rt-sub" style="margin:2px 0 6px">' +
@@ -3585,8 +4053,9 @@
       html = dayHeaderHtml + '<div class="today-ex-list">' + rowsHtml + '</div>';
     }
 
-    if (planEntry.parts && planEntry.parts.cardio) html += cardioBoxHtml(planEntry.parts.cardio);
-    body.innerHTML = html;
+    if (displayWeightsPart) html += finishRoutineButtonHtml(activeDate);
+    if (planEntry.mode === 'combo' && cardioPart) html += cardioBoxHtml(cardioPart);
+    body.innerHTML = planModeBannerHtml('weights') + html;
   }
 
   function renderRoutine() {
@@ -3872,28 +4341,63 @@
       tile(fmt(top, 1) + ' kg', t('maxWeight'));
   }
 
-  // Historial combinado de la pestaña Total: cada fila lleva sus propias acciones.
+  // Historial combinado de la pestaña Total: una fila-resumen por fecha con el
+  // tipo de entrenamiento (Cardio, Pesas o Cardio + Pesas) y, debajo, las filas
+  // individuales de pesas que conservan sus acciones de edición/borrado.
   function renderTotalHistory() {
     var box = $('allHist');
     if (!box) return;
     var rows = [];
+    var dates = {};
 
-    Object.keys(days).forEach(function (date) {
+    Object.keys(days).forEach(function (date) { if (days[date]) dates[date] = true; });
+    Object.keys(lifts).forEach(function (id) {
+      var v = lifts[id];
+      if (v) dates[liftDate(v)] = true;
+    });
+
+    Object.keys(dates).sort().forEach(function (date) {
       var r = days[date];
-      if (!r) return;
-      var summary = compactCardioSummary(r);
+      var kinds = trainingKindsFor(date);
+      var trained = kinds.cardio || kinds.weights;
+      var kindLabel = kindLabelFor(kinds);
+      var kindCls = kindClassFor(kinds);
+      var liftList = liftsOnDate(date);
       var metrics = [];
-      if (num(r.km)) metrics.push(histPill(fmt(num(r.km), 2) + ' ' + t('thKm')));
-      if (num(r.kcal)) metrics.push(histPill(fmt(num(r.kcal), 0) + ' ' + t('thKcal')));
-      if (num(r.minutes)) metrics.push(histPill(fmt(num(r.minutes), 0) + ' ' + t('thMin').toLowerCase()));
+
+      if (r) {
+        if (num(r.km)) metrics.push(histPill(fmt(num(r.km), 2) + ' ' + t('thKm')));
+        if (num(r.kcal)) metrics.push(histPill(fmt(num(r.kcal), 0) + ' ' + t('thKcal')));
+        if (num(r.minutes)) metrics.push(histPill(fmt(num(r.minutes), 0) + ' ' + t('thMin').toLowerCase()));
+      }
+      if (liftList.length) {
+        var totalSets = liftList.reduce(function (sum, item) { return sum + num(item.v && item.v.series); }, 0);
+        metrics.push(histPill(liftList.length + ' ' + (liftList.length === 1 ? t('exerciseSingular') : t('exercisePlural'))));
+        if (totalSets) metrics.push(histPill(fmt(totalSets, 0) + ' ' + t('sets')));
+      }
+
+      var summary = r ? compactCardioSummary(r) : '';
+      var detailParts = [];
+      if (summary) detailParts.push(summary);
+      if (r && r.weightsRoutine && kinds.weights) detailParts.push(t('tabWeights') + ': ' + r.weightsRoutine);
+      var detail = histDetailText(detailParts.join(' · '), r ? compactMealHtml(r) : '');
+      var typeLabel = kindLabel || (liftList.length ? t('tabWeights') : t('tabCardio'));
+      var typeClass = kindCls || (liftList.length ? 'weights' : 'cardio');
       var main = '<span class="hist-date">' + esc(fmtDate(date)) + '</span>' +
-        '<span class="tag ' + (r.exercised ? 'yes' : 'no') + '">' + esc(r.exercised ? t('statusWorked') : t('statusRest')) + '</span>' +
-        '<span class="tag kind">' + esc(t('tabCardio')) + '</span>' +
+        '<span class="tag ' + (trained ? 'yes' : 'no') + '">' + esc(trained ? t('statusWorked') : t('statusRest')) + '</span>' +
+        '<span class="tag kind kind-' + typeClass + '">' + esc(typeLabel) + '</span>' +
         (metrics.length ? '<span class="hist-metrics">' + histMetricList(metrics) + '</span>' : '');
+
+      var hasDayData = !!(r && (r.exercised || r.weightsDone || hasMealContent(r) || num(r.km) ||
+        num(r.kcal) || num(r.steps) || num(r.minutes) || String(r.entreno || '').trim() ||
+        String(r.notes || '').trim()));
+      // Un día solo de pesas desmarcado manualmente no necesita una fila-resumen:
+      // sus series individuales siguen visibles debajo.
+      if (!trained && !hasDayData) return;
       rows.push({
         date: date,
-        ts: 0,
-        html: histCard(main, histDetail(histDetailText(summary, compactMealHtml(r))), actionButtons('day', date, summary || fmtDate(date)))
+        ts: trained ? Number.MAX_SAFE_INTEGER : 0,
+        html: histCard(main, histDetail(detail), hasDayData ? actionButtons('day', date, summary || fmtDate(date)) : '')
       });
     });
 
@@ -4092,6 +4596,7 @@
       ts: Date.now()
     };
     var wasEditingLift = editing && editing.type === 'lift' ? editing.key : null;
+    var previousLiftDate = (wasEditingLift && lifts[wasEditingLift]) ? liftDate(lifts[wasEditingLift]) : null;
     if (editing && !wasEditingLift) setEditing(null);
     var savedMsgKey = 'addedLift';
     if (wasEditingLift) {
@@ -4118,6 +4623,8 @@
       lifts[id] = record;
       save(LS_LIFTS, lifts);
     }
+    syncWeightsRoutineCompletion(date);
+    if (previousLiftDate && previousLiftDate !== date) syncWeightsRoutineCompletion(previousLiftDate);
     clearForm(true);
     render();
     updateWorkoutDateUI();
@@ -4136,23 +4643,26 @@
       $('gsets').value = goalDef.defaultSets;
       $('greps').value = goalDef.defaultReps;
       renderConfigPanel();
-      renderTodayRoutine();
       renderRoutine();
+      // Recalcula Plan de hoy, calendario, semana, rutina y cardio sugerido.
+      renderPlanViews();
     });
   }
 
   if ($('cfgSplit')) {
     $('cfgSplit').addEventListener('change', function () {
+      var oldSplit = routineConfig.split;
       routineConfig.split = this.value;
+      if (this.value !== oldSplit) {
+        delete routineConfig.activeTemplateId;
+        delete routineConfig.name;
+      }
       saveConfig();
+      // Los días vinculados a la división anterior siguen el nuevo plan.
+      if (syncPlanForSplit(oldSplit, this.value)) persistWeeklyPlan();
       renderConfigPanel();
-      renderTodayRoutine();
       renderRoutine();
-      // El plan semanal y el resumen "Plan de hoy" siguen los días/sesiones
-      // reales de la división activa, incluso en las opciones "Auto".
-      renderTodayPlan();
-      renderCalendar();
-      renderWeekPlanner();
+      renderPlanViews();
     });
   }
 
@@ -4418,7 +4928,7 @@
     }
   }
 
-  function templateListHtml() {
+  function templateListHtml(includeApplyDay) {
     if (!templates.length) return '<p class="empty">' + esc(t('templatesEmpty')) + '</p>';
     return templates.map(function (tpl) {
       var exCount = tpl.sessions.reduce(function (sum, s) { return sum + (s.exercises || []).length; }, 0);
@@ -4431,6 +4941,7 @@
         '<span class="template-meta">' + esc(meta) + '</span></div>' +
         '<div class="actions">' +
           '<button type="button" class="btn-subtle" data-tpl-action="apply">' + esc(t('templateApply')) + '</button>' +
+          (includeApplyDay ? '<button type="button" class="btn-subtle" data-tpl-action="apply-day">' + esc(t('btnApplyPlanTemplateDay')) + '</button>' : '') +
           '<button type="button" class="btn-subtle" data-tpl-action="apply-week">' + esc(t('templateApplyWeek')) + '</button>' +
           '<button type="button" class="btn-subtle" data-tpl-action="duplicate">' + esc(t('templateDuplicate')) + '</button>' +
           '<button type="button" class="btn-subtle" data-tpl-action="rename">' + esc(t('templateRename')) + '</button>' +
@@ -4443,15 +4954,16 @@
     var sel = $('templateDaySelect');
     if (!sel) return;
     var names = t('dayNames') || ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
-    var cur = sel.value !== '' && sel.value != null ? sel.value : String(dow(today()));
+    var curIdx = parseInt(sel.value, 10);
+    var cur = (sel.value !== '' && isFinite(curIdx) && curIdx >= 0 && curIdx < names.length) ? String(curIdx) : String(dow(today()));
     sel.innerHTML = names.map(function(n,i){ return '<option value="'+i+'">'+esc(n)+'</option>'; }).join('');
     sel.value = cur;
   }
   function renderTemplates() {
     renderTemplateSources();
     renderTemplateDaySelect();
-    var html = templateListHtml();
-    ['templateList','templateListPlan','planTemplateList'].forEach(function(id){ var el=$(id); if(el) el.innerHTML = html; });
+    if ($('templateList')) $('templateList').innerHTML = templateListHtml(false);
+    if ($('planTemplateList')) $('planTemplateList').innerHTML = templateListHtml(true);
   }
 
   function templateMessage(text, err) {
@@ -4566,11 +5078,13 @@
   function applyTemplateToCurrent(id) {
     var tpl = findTemplate(id);
     if (!tpl) return;
+    var oldSplit = routineConfig.split;
     if (SPLIT_DAYS[tpl.split]) routineConfig.split = tpl.split;
     if (GOALS[tpl.goal]) routineConfig.goal = tpl.goal;
     routineConfig.name = tpl.name;
     routineConfig.activeTemplateId = tpl.id;
     saveConfig();
+    if (syncPlanForSplit(oldSplit, routineConfig.split)) persistWeeklyPlan();
     templateMessage(t('templateApplied').replace('{name}', tpl.name));
     render();
     showTab('pesas');
@@ -4582,9 +5096,17 @@
     var sel = $('templateDaySelect');
     var dk = sel ? parseInt(sel.value, 10) : dow(today());
     if (!isFinite(dk) || dk < 0 || dk > 6) dk = dow(today());
-    weeklyPlan.weekdays[String(dk)] = { mode: 'routine', name: tpl.name || t('templateUntitled'), templateId: tpl.id };
-    window.PulseFit.weeklyPlan = weeklyPlan;
-    if (Storage.savePlan) Storage.savePlan(weeklyPlan); else save(LS_PLAN, weeklyPlan);
+    weeklyPlan.weekdays[String(dk)] = {
+      mode: 'routine',
+      name: tpl.name || t('templateUntitled'),
+      weights: 'template:' + tpl.id,
+      templateId: tpl.id
+    };
+    clearPlanDateOverridesForWeekday(dk);
+    persistWeeklyPlan();
+    var dayNames = t('dayNames') || [];
+    var dayLabel = dayNames[dk] || '';
+    templateMessage(t('templateAppliedDay').replace('{name}', tpl.name).replace('{day}', dayLabel));
     render();
   }
 
@@ -4606,7 +5128,10 @@
         };
       });
     }
-    if (Storage.savePlan) Storage.savePlan(weeklyPlan); else save(LS_PLAN, weeklyPlan);
+    // El plan semanal reemplaza la semana completa: los overrides por fecha
+    // anteriores dejan de tener sentido y se limpian.
+    weeklyPlan.dates = {};
+    persistWeeklyPlan();
     templateMessage(t('templateAppliedWeek').replace('{name}', tpl.name));
     render();
   }
@@ -4629,9 +5154,15 @@
 
   if ($('templateList')) $('templateList').addEventListener('click', handleTemplateAction);
   if ($('planTemplateList')) $('planTemplateList').addEventListener('click', handleTemplateAction);
-  if ($('templateListPlan')) $('templateListPlan').addEventListener('click', handleTemplateAction);
   if ($('btnSaveTemplate')) $('btnSaveTemplate').addEventListener('click', function () { saveTemplateFromSource(false); });
   if ($('btnDuplicateTemplate')) $('btnDuplicateTemplate').addEventListener('click', function () { saveTemplateFromSource(true); });
+  if ($('btnApplyPlanTemplateDay')) {
+    $('btnApplyPlanTemplateDay').addEventListener('click', function () {
+      var sel = $('planTemplateSelect');
+      if (sel && sel.value) applyTemplateToDay(sel.value);
+      else templateMessage(t('templatesEmpty'), true);
+    });
+  }
   if ($('btnApplyPlanTemplate')) {
     $('btnApplyPlanTemplate').addEventListener('click', function () {
       var sel = $('planTemplateSelect');
@@ -4790,7 +5321,9 @@
     renderTodayPlan();
     renderCalendar();
     renderWeekPlanner();
+    renderWeekStrip();
     renderTodayRoutine();
+    renderSuggestedCardio();
     if (typeof renderTemplates === 'function') renderTemplates();
   }
 
@@ -5278,7 +5811,10 @@
   }
   loadConfig();
   loadCardioConfig();
-  weeklyPlan = normalizePlan(Storage.loadPlan ? Storage.loadPlan() : load(LS_PLAN));
+  var rawInitPlan = Storage.loadPlan ? Storage.loadPlan() : load(LS_PLAN);
+  var initPlanMigrated = stripLegacySplitHeaders(rawInitPlan);
+  weeklyPlan = normalizePlan(rawInitPlan);
+  if (initPlanMigrated) persistWeeklyPlan();
   measures = (Storage.loadMeasures ? Storage.loadMeasures() : load(LS_MEASURES)) || {};
   templates = (Storage.loadTemplates ? Storage.loadTemplates() : load(LS_TEMPLATES)) || [];
   if (!Array.isArray(templates)) templates = [];
@@ -5292,7 +5828,9 @@
     var pf = window.PulseFit, changed = false;
     var d = Storage.loadDays ? Storage.loadDays() : load(LS_DAYS);
     var l = Storage.loadLifts ? Storage.loadLifts() : load(LS_LIFTS);
-    var plan = normalizePlan(Storage.loadPlan ? Storage.loadPlan() : load(LS_PLAN));
+    var rawIdbPlan = Storage.loadPlan ? Storage.loadPlan() : load(LS_PLAN);
+    var idbPlanMigrated = stripLegacySplitHeaders(rawIdbPlan);
+    var plan = normalizePlan(rawIdbPlan);
     var m = (Storage.loadMeasures ? Storage.loadMeasures() : load(LS_MEASURES)) || {};
     var tpl = (Storage.loadTemplates ? Storage.loadTemplates() : load(LS_TEMPLATES)) || [];
     var rc = Object.assign({}, routineConfig), cc = Object.assign({}, cardioConfig);
@@ -5306,7 +5844,11 @@
 
     if (JSON.stringify(d) !== JSON.stringify(days)) { pf.setDays(d); changed = true; }
     if (JSON.stringify(l) !== JSON.stringify(lifts)) { pf.setLifts(l); changed = true; }
-    if (JSON.stringify(plan) !== JSON.stringify(weeklyPlan)) { pf.setPlan(plan); changed = true; }
+    if (idbPlanMigrated || JSON.stringify(plan) !== JSON.stringify(weeklyPlan)) {
+      pf.setPlan(plan);
+      if (idbPlanMigrated) persistWeeklyPlan();
+      changed = true;
+    }
     if (JSON.stringify(m) !== JSON.stringify(measures)) { pf.setMeasures(m); changed = true; }
     if (JSON.stringify(rc) !== JSON.stringify(routineConfig)) { pf.setRoutineConfig(rc); changed = true; }
     if (JSON.stringify(cc) !== JSON.stringify(cardioConfig)) { pf.setCardioConfig(cc); changed = true; }
@@ -5351,16 +5893,20 @@
   window.PulseFit.editLiftRecord = editLiftRecord;
   window.PulseFit.cancelEdit = cancelEdit;
   window.PulseFit.setRoutineConfig = function (c) {
+    c = c || {};
+    var oldSplit = routineConfig.split;
     if (c.goal && GOALS[c.goal]) routineConfig.goal = c.goal;
     if (c.split && SPLIT_DAYS[c.split]) routineConfig.split = c.split;
+    if (routineConfig.split !== oldSplit && !c.activeTemplateId) {
+      delete routineConfig.activeTemplateId;
+      delete routineConfig.name;
+    }
     if (Array.isArray(c.equipment) && c.equipment.length) routineConfig.equipment = c.equipment;
     saveConfig();
+    if (syncPlanForSplit(oldSplit, routineConfig.split)) persistWeeklyPlan();
     renderConfigPanel();
-    renderTodayRoutine();
     renderRoutine();
-    renderTodayPlan();
-    renderCalendar();
-    renderWeekPlanner();
+    renderPlanViews();
   };
   window.PulseFit.setCardioConfig = function (c) {
     c = c || {};
@@ -5374,7 +5920,6 @@
     else delete cardioConfig.days;
     saveCardioConfig();
     renderCardioConfigPanel();
-    renderSuggestedCardio();
     renderCardioActivitySelect();
     renderPlanViews();
   };

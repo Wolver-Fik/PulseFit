@@ -440,6 +440,9 @@
       <div class="cal-grid" id="calGrid"></div>
       <div class="cal-legend">
         <span><i class="cal-key trained"></i><span data-i18n="planLegendTrained">Entrenado</span></span>
+        <span><i class="cal-key cardio"></i><span data-i18n="tabCardio">Cardio</span></span>
+        <span><i class="cal-key weights"></i><span data-i18n="tabWeights">Pesas</span></span>
+        <span><i class="cal-key both"></i><span data-i18n="kindBoth">Cardio + Pesas</span></span>
         <span><i class="cal-key rest"></i><span data-i18n="planRest">Descanso</span></span>
         <span><i class="cal-key empty"></i><span data-i18n="planLegendEmpty">Sin registro</span></span>
       </div>
@@ -453,18 +456,13 @@
           <select id="calDayPlanSelect"></select>
         </label>
         <p class="msg" id="calDaySummary"></p>
+        <div id="calDayFinish"></div>
       </div>
     </section>
 
     <section class="panel" aria-labelledby="h-weekplan">
       <h2 id="h-weekplan" data-i18n="hWeekPlan">Plan semanal</h2>
-      <div class="template-plan-block" style="margin:8px 0 12px">
-        <div class="row" style="gap:8px;align-items:end;flex-wrap:wrap">
-          <label style="flex:1;min-width:160px"><span data-i18n="templateDayLabel">Día</span><select id="templateDaySelect"></select></label>
-        </div>
-        <div class="template-list" id="templateListPlan"></div>
-      </div>
-      <p class="sub" data-i18n="planWeekDesc" style="font-size:13px;margin:2px 0 10px;color:var(--muted)">Elegí la rutina o el descanso de cada día.</p>
+      <p class="sub" data-i18n="planWeekDesc" style="font-size:13px;margin:2px 0 10px;color:var(--muted)">Elige la rutina o el descanso de cada día.</p>
       <div class="week-plan" id="weekPlan"></div>
     </section>
 
@@ -474,7 +472,9 @@
       <p class="sub" data-i18n="planTemplatesDesc" style="font-size:13px;margin:2px 0 10px;color:var(--muted)">Aplicá una plantilla guardada a los días de entrenamiento.</p>
       <div class="template-form">
         <label for="planTemplateSelect"><span data-i18n="templateSource">Rutina de origen</span><select id="planTemplateSelect"></select></label>
-        <div class="actions template-actions">
+        <label for="templateDaySelect"><span data-i18n="templateDayLabel">Aplicar o guardar plantilla en el día:</span><select id="templateDaySelect"></select></label>
+        <div class="actions template-actions wide">
+          <button type="button" id="btnApplyPlanTemplateDay" class="btn-subtle" data-i18n="btnApplyPlanTemplateDay">Aplicar al día</button>
           <button type="button" id="btnApplyPlanTemplate" class="btn-subtle" data-i18n="btnApplyPlanTemplate">Aplicar a la semana</button>
           <button type="button" id="btnDeletePlanTemplate" class="btn-subtle danger" data-i18n="btnDeletePlanTemplate">Eliminar plantilla</button>
         </div>

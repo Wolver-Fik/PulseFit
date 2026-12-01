@@ -178,9 +178,9 @@
     <!-- Formulario de registro de cardio -->
     <section class="panel" aria-labelledby="h-log">
       <h2 id="h-log" data-i18n="hLog">Registrar sesión de cardio</h2>
-      <form id="f">
+      <form id="f" class="cardio-form-grid">
         <input type="hidden" id="date">
-        <label for="cardioActivity"><span data-i18n="labelCardioActivity">Máquina / Actividad</span><select id="cardioActivity"></select></label>
+        <label for="cardioActivity" class="cardio-activity-field"><span data-i18n="labelCardioActivity">Máquina / Actividad</span><select id="cardioActivity"></select></label>
         <label for="cardioCustomActivity" id="cardioCustomWrap" class="wide" hidden><span data-i18n="labelCustomActivity">Nombre de la actividad</span><input type="text" id="cardioCustomActivity" data-i18n-ph="phCustomActivity" placeholder="Ej: senderismo, patinaje"></label>
         <label for="cardioCustomName" id="cardioCustomNameWrap" class="wide" hidden><span data-i18n="labelCustomActivity">Nombre de la actividad</span><input type="text" id="cardioCustomName" data-i18n-ph="phCustomActivity" placeholder="Ej: Pádel, Escalada"></label>
         <label for="minutes"><span data-i18n="labelCardioMinutes">Duración (min)</span><input type="number" id="minutes" step="1" min="0" inputmode="numeric" required></label>
@@ -452,9 +452,14 @@
           <strong id="calDayLabel"></strong>
           <button type="button" id="calDayClear" class="btn-subtle" data-i18n="planClear">Quitar</button>
         </div>
-        <label for="calDayPlanSelect"><span data-i18n="planDayPlan">Plan del día</span>
-          <select id="calDayPlanSelect"></select>
-        </label>
+        <div class="week-plan-controls">
+          <label class="week-plan-field" for="calDayWeightsSelect"><span data-i18n="tabWeights">Pesas</span>
+            <select id="calDayWeightsSelect"></select>
+          </label>
+          <label class="week-plan-field" for="calDayCardioSelect"><span data-i18n="tabCardio">Cardio</span>
+            <select id="calDayCardioSelect"></select>
+          </label>
+        </div>
         <p class="msg" id="calDaySummary"></p>
         <div id="calDayFinish"></div>
       </div>
@@ -462,7 +467,7 @@
 
     <section class="panel" aria-labelledby="h-weekplan">
       <h2 id="h-weekplan" data-i18n="hWeekPlan">Plan semanal</h2>
-      <p class="sub" data-i18n="planWeekDesc" style="font-size:13px;margin:2px 0 10px;color:var(--muted)">Elige la rutina o el descanso de cada día.</p>
+      <p class="sub" data-i18n="planWeekDesc" style="font-size:13px;margin:2px 0 10px;color:var(--muted)">Elige las sesiones de pesas y cardio para cada día.</p>
       <div class="week-plan" id="weekPlan"></div>
     </section>
 

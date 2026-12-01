@@ -316,17 +316,60 @@
     var out = defaultPlan();
     if (!p || typeof p !== 'object') return out;
     function cleanEntry(e) {
-      if (!e || typeof e !== 'object') return null;
-      var modes = ['rest', 'cardio', 'routine', 'combo'];
-      var mode = modes.indexOf(e.mode) >= 0 ? e.mode : 'auto';
-      if (mode === 'auto') return null;
-      var clean = { mode: mode, name: typeof e.name === 'string' ? e.name : '' };
-      // `weights` guarda la opción elegida (sesión/división) y `cardio`
-      // permite añadir/quitar la sesión de cardio a una jornada concreta.
-      if (typeof e.weights === 'string' && e.weights.length <= 120) clean.weights = e.weights;
-      if (typeof e.templateId === 'string' && e.templateId.length <= 80) clean.templateId = e.templateId;
-      if (typeof e.cardio === 'boolean') clean.cardio = e.cardio;
-      else if (typeof e.cardio === 'string' && e.cardio.length <= 80) clean.cardio = e.cardio;
+      if (!e) return null;
+      if (typeof e === 'string') {
+        var s = e.trim();
+        if (!s || s === 'auto') return null;
+        if (s === 'rest') return { v: 2, mode: 'rest', name: '', weights: 'none', cardio: 'none' };
+        if (s === 'cardio') return { v: 2, mode: 'cardio', name: '', weights: 'none', cardio: 'auto' };
+        if (s === 'combo') return { v: 2, mode: 'combo', name: '', weights: 'auto', cardio: 'auto' };
+        var strEntry = { v: 2, mode: 'routine', name: '', weights: s.slice(0, 120), cardio: 'none' };
+        if (s.indexOf('template:') === 0) strEntry.templateId = s.slice(9, 89);
+        return strEntry;
+      }
+      if (typeof e !== 'object') return null;
+      var w = 'auto', c = 'auto';
+      var isV2 = e.v === 2 || (typeof e.weights === 'string' && typeof e.cardio === 'string');
+      if (isV2) {
+        w = (typeof e.weights === 'string' && e.weights.trim()) ? e.weights.trim().slice(0, 120) : 'auto';
+        c = (typeof e.cardio === 'string' && e.cardio.trim()) ? e.cardio.trim().slice(0, 80) : 'auto';
+        if (w === 'auto' && c === 'auto' && e.mode !== 'combo') return null;
+      } else {
+        var modes = ['rest', 'cardio', 'routine', 'combo'];
+        var mode = modes.indexOf(e.mode) >= 0 ? e.mode : 'auto';
+        if (mode === 'auto') return null;
+        if (mode === 'rest') {
+          w = 'none'; c = 'none';
+        } else if (mode === 'cardio') {
+          w = 'none';
+          c = (typeof e.cardio === 'string' && e.cardio.trim()) ? e.cardio.trim().slice(0, 80) : 'auto';
+        } else if (mode === 'combo') {
+          w = (typeof e.weights === 'string' && e.weights.trim()) ? e.weights.trim().slice(0, 120) :
+            (typeof e.templateId === 'string' && e.templateId ? 'template:' + e.templateId.slice(0, 80) : 'auto');
+          c = (typeof e.cardio === 'string' && e.cardio.trim()) ? e.cardio.trim().slice(0, 80) : 'auto';
+        } else {
+          w = (typeof e.weights === 'string' && e.weights.trim()) ? e.weights.trim().slice(0, 120) :
+            (typeof e.templateId === 'string' && e.templateId ? 'template:' + e.templateId.slice(0, 80) :
+              (typeof e.name === 'string' && e.name.trim() ? e.name.trim().slice(0, 120) : 'auto'));
+          c = (typeof e.cardio === 'string' && e.cardio.trim()) ? e.cardio.trim().slice(0, 80) :
+            (e.cardio === true ? 'auto' : 'none');
+        }
+      }
+      var derivedMode = (w === 'none' && c === 'none') ? 'rest' :
+        (w === 'none' ? 'cardio' :
+          (c === 'none' ? 'routine' : (e.mode === 'combo' || (w !== 'auto' && c !== 'auto') ? 'combo' : 'routine')));
+      var clean = {
+        v: 2,
+        mode: derivedMode,
+        name: typeof e.name === 'string' ? e.name : '',
+        weights: w,
+        cardio: c
+      };
+      if (typeof e.templateId === 'string' && e.templateId.length <= 80 && w !== 'none' && w !== 'auto') {
+        clean.templateId = e.templateId;
+      } else if (w.indexOf('template:') === 0) {
+        clean.templateId = w.slice(9, 89);
+      }
       return clean;
     }
     if (p.weekdays && typeof p.weekdays === 'object') {

@@ -38,7 +38,7 @@ main{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 }
 @media (max-width:380px){
   .top-bar{gap:8px}
-  .brand{gap:8px}
+  .brand{column-gap:8px;row-gap:4px}
   .brand-mark{width:40px;height:40px;flex-basis:40px;border-radius:12px}
   .brand-mark svg{width:32px;height:32px}
 }
@@ -54,6 +54,24 @@ h3{font-size:14px;font-weight:500;color:var(--muted)}
   outline:none;transition:border-color .15s;
 }
 .lang-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:640px){
+  .top-bar{flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 12px}
+  .brand{
+    flex:1 0 100%;width:100%;
+    display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
+    column-gap:12px;row-gap:4px;
+  }
+  .brand-copy{display:contents}
+  .wordmark{grid-column:2;grid-row:1;white-space:nowrap}
+  .brand .sub{
+    grid-column:1 / -1;grid-row:2;width:100%;margin:2px 0 0;
+    white-space:normal;word-break:normal;overflow-wrap:normal;
+    hyphens:none;-webkit-hyphens:none;
+  }
+  .lang-wrap{flex:0 1 auto;min-width:0}
+  .lang-wrap .lang-select{width:auto;max-width:100%}
+  #iosInstallBtn{margin-left:auto;flex-shrink:0}
+}
 .notif-banner{
   display:flex;align-items:center;gap:10px;
   background:var(--surface);border:1px solid var(--accent);border-radius:10px;
@@ -98,6 +116,13 @@ button.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--a
 .stat b{font-family:var(--head);font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
 .stat span{font-size:13px;color:var(--muted)}
 form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:12px}
+@media (min-width:769px){
+  .cardio-form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .cardio-form-grid .cardio-activity-field{grid-column:span 2}
+}
+@media (max-width:640px){
+  .cardio-form-grid .cardio-activity-field{grid-column:1/-1}
+}
 label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
 input,button,select{font:inherit}
 input[type=date],input[type=number],input[type=text],select{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
@@ -470,6 +495,13 @@ details[open] .config-summary-arrow{transform:rotate(180deg)}
   cursor:pointer;transition:all .15s ease;white-space:nowrap;
 }
 .btn-quick-log:hover{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+@media (max-width:640px){
+  .today-ex-row{flex-direction:column;align-items:stretch;gap:8px}
+  .today-ex-left{width:100%}
+  .today-ex-right{width:100%;justify-content:space-between;align-items:center;gap:10px}
+  .today-ex-target{min-width:0;white-space:normal}
+  .btn-quick-log{flex-shrink:0}
+}
 .today-rest-box{
   background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:14px;
   display:flex;flex-direction:column;gap:6px;
@@ -574,7 +606,7 @@ details[open] .config-summary-arrow{transform:rotate(180deg)}
 .cal-day:hover{border-color:var(--accent)}
 .cal-day.other{opacity:.38}
 .cal-day.trained{background:var(--soft);border-color:var(--accent)}
-.cal-day.rest{background:var(--bg)}
+.cal-day.rest{background:var(--bg);border-style:dashed}
 .cal-day.combo:not(.trained){background:var(--soft);border-color:var(--accent)}
 .cal-day.trained.rest{background:var(--soft);border-color:var(--accent)}
 .cal-day.today{box-shadow:inset 0 0 0 1px var(--fg)}
@@ -610,14 +642,24 @@ details[open] .config-summary-arrow{transform:rotate(180deg)}
 .cal-day-editor .msg{margin:6px 0 0;color:var(--accent)}
 
 /* Planificador semanal */
-.week-plan{display:flex;flex-direction:column;gap:6px}
+.week-plan{display:flex;flex-direction:column;gap:8px}
 .week-plan-row{
-  display:grid;grid-template-columns:minmax(68px,88px) minmax(0,1fr) minmax(0,auto);
-  gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);
+  display:flex;flex-direction:column;gap:8px;
+  padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);
 }
 .week-plan-row.today{border-color:var(--accent);background:var(--soft)}
-.week-plan-row .plan-day{font-size:13px;font-weight:600;color:var(--fg)}
-.week-plan-row select{font-size:13px;min-height:40px;cursor:pointer}
+.week-plan-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.week-plan-row .plan-day{font-size:14px;font-weight:700;color:var(--fg);white-space:nowrap;hyphens:none;-webkit-hyphens:none}
+.week-plan-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.week-plan-row .week-plan-controls{margin-top:0}
+.cal-day-editor .week-plan-field{margin-top:0}
+@media (max-width:520px){
+  .week-plan-controls{grid-template-columns:1fr;gap:8px}
+  .week-plan-tags{justify-content:flex-start}
+}
+.week-plan-field{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:600;color:var(--muted);margin:0}
+.week-plan-field span{white-space:nowrap;hyphens:none;-webkit-hyphens:none}
+.week-plan-row select,.week-plan-controls select{font-size:13px;min-height:40px;width:100%;min-width:0;cursor:pointer;text-overflow:ellipsis}
 /* Etiquetas completas: se adaptan al ancho, nunca se recortan con "..." */
 .week-plan-tags{
   display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;
@@ -625,7 +667,7 @@ details[open] .config-summary-arrow{transform:rotate(180deg)}
 }
 .week-plan-tags .tag{
   max-width:none;overflow:visible;white-space:normal;
-  overflow-wrap:break-word;word-break:normal;text-align:left;
+  overflow-wrap:break-word;word-break:normal;text-align:left;hyphens:none;-webkit-hyphens:none;
 }
 
 /* Comparación de periodos */
@@ -678,8 +720,8 @@ details[open] .config-summary-arrow{transform:rotate(180deg)}
   button.tab{font-size:12px;padding:10px 3px}
   .cal-day{min-height:38px;font-size:11px;border-radius:6px}
   .cal-nav strong{min-width:100px;font-size:13px}
-  .week-plan-row{grid-template-columns:64px minmax(0,1fr);gap:6px;padding:7px}
-  .week-plan-tags{grid-column:2;justify-self:start;justify-content:flex-start}
+  .week-plan-controls{grid-template-columns:1fr;gap:8px}
+  .week-plan-tags{justify-content:flex-start}
   .compare-grid{grid-template-columns:minmax(78px,1.4fr) repeat(3,minmax(52px,1fr))}
   .compare-grid>*{padding:7px 5px;font-size:11px}
   .compare-grid>.compare-val{font-size:12px}

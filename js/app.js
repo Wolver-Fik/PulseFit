@@ -386,7 +386,7 @@
   var LS_NOTIF_ASKED = 'pulsefit_notif_asked';
   var days = {}, lifts = {}, weeklyPlan = null, measures = {}, measureUnit = 'kg';
   var templates = [];
-  var calMonth = null, selectedCalDate = null, measureMetric = 'weight';
+  var calMonth = null, selectedCalDate = null, measureMetric = 'weight', cardioActivityManual = false;
 
   // Opciones del configurador, separadas en dos subgrupos visuales. Se eliminaron
   // las opciones duplicadas de ciclismo y caminata/correr, ya cubiertas por
@@ -838,7 +838,7 @@
     jump_rope: 'terrain',
     swimming: 'alternative',
     cycling: 'alternative',
-    running: 'alternative',
+    running: 'terrain',
     boxing: 'alternative',
     calisthenics: 'alternative',
     yoga: 'alternative',
@@ -925,6 +925,7 @@
 
   function getCardioEquipmentName(id, lang) {
     if (id === 'otro') return t('optOtherCardio');
+    if (id === 'running') return t('cardioDiscRunning');
     id = CARDIO_LEGACY_ID_MAP[id] || id;
     var item = CARDIO_EQUIPMENT_INFO.find(function (it) { return it.id === id; });
     if (item) return t(item.i18nKey);
@@ -991,7 +992,7 @@
   }
 
   function getCardioProtocolText(equipId, goalKey, lang) {
-    var equipProto = CARDIO_PROTOCOLS[equipId];
+    var equipProto = CARDIO_PROTOCOLS[equipId === 'running' ? 'treadmill' : equipId];
     if (!equipProto) return '';
     var goalProto = equipProto[goalKey] || equipProto.fat_loss;
     if (!goalProto) return '';
@@ -1948,9 +1949,11 @@
     renderWeekStrip();
     renderTodayRoutine();
     renderSuggestedCardio();
+    renderCardioActivitySelect();
   }
 
   function setWorkoutDate(date, opts) {
+    cardioActivityManual = false;
     opts = opts || {};
     var el = $('workoutDate');
     if (!el) return;
@@ -2183,6 +2186,42 @@
     return changed;
   }
 
+  function hasLegacyPlanEntries(p) {
+    if (!p || typeof p !== 'object') return false;
+    var found = false;
+    ['weekdays', 'dates'].forEach(function (scope) {
+      var src = p[scope];
+      if (!src || typeof src !== 'object') return;
+      Object.keys(src).forEach(function (k) {
+        var e = src[k];
+        if (!e) return;
+        if (typeof e !== 'object' || e.v !== 2 || typeof e.weights !== 'string' || typeof e.cardio !== 'string') {
+          found = true;
+        }
+      });
+    });
+    return found;
+  }
+
+  function migrateLegacyPlanEntries(plan) {
+    var changed = false;
+    if (!plan || !plan.weekdays) return false;
+    Object.keys(plan.weekdays).forEach(function (k) {
+      var e = plan.weekdays[k];
+      if (!e || typeof e !== 'object') return;
+      var wd = parseInt(k, 10);
+      if (e.mode === 'combo' && (!e.weights || e.weights === 'auto') && !weightsOptionForWeekday(wd)) {
+        var def = defaultComboWeightsPart(wd);
+        if (def && def.optionValue) {
+          e.weights = def.optionValue;
+          e.name = def.name;
+          changed = true;
+        }
+      }
+    });
+    return changed;
+  }
+
   function normalizePlan(p) {
     if (Storage.normalizePlan) {
       var normalized = Storage.normalizePlan(p);
@@ -2196,15 +2235,47 @@
       if (!src || typeof src !== 'object') return;
       Object.keys(src).forEach(function (k) {
         var e = src[k];
-        if (!e || typeof e !== 'object') return;
-        var modes = ['rest', 'cardio', 'routine', 'combo'];
-        var mode = modes.indexOf(e.mode) >= 0 ? e.mode : 'auto';
-        if (mode === 'auto') return;
-        var clean = { mode: mode, name: String(e.name || '') };
-        if (typeof e.weights === 'string' && e.weights.length <= 120) clean.weights = e.weights;
-        if (typeof e.templateId === 'string' && e.templateId.length <= 80) clean.templateId = e.templateId;
-        if (typeof e.cardio === 'boolean') clean.cardio = e.cardio;
-        else if (typeof e.cardio === 'string' && e.cardio.length <= 80) clean.cardio = e.cardio;
+        if (!e) return;
+        var clean = null;
+        if (typeof e === 'string') {
+          var s = e.trim();
+          if (!s || s === 'auto') return;
+          if (s === 'rest') clean = { v: 2, mode: 'rest', name: '', weights: 'none', cardio: 'none' };
+          else if (s === 'cardio') clean = { v: 2, mode: 'cardio', name: '', weights: 'none', cardio: 'auto' };
+          else if (s === 'combo') clean = { v: 2, mode: 'combo', name: '', weights: 'auto', cardio: 'auto' };
+          else clean = { v: 2, mode: 'routine', name: '', weights: s.slice(0, 120), cardio: 'none' };
+        } else if (typeof e === 'object') {
+          var w = 'auto', c = 'auto';
+          var isV2 = e.v === 2 || (typeof e.weights === 'string' && typeof e.cardio === 'string');
+          if (isV2) {
+            w = (typeof e.weights === 'string' && e.weights.trim()) ? e.weights.trim().slice(0, 120) : 'auto';
+            c = (typeof e.cardio === 'string' && e.cardio.trim()) ? e.cardio.trim().slice(0, 80) : 'auto';
+            if (w === 'auto' && c === 'auto' && e.mode !== 'combo') return;
+          } else {
+            var modes = ['rest', 'cardio', 'routine', 'combo'];
+            var mode = modes.indexOf(e.mode) >= 0 ? e.mode : 'auto';
+            if (mode === 'auto') return;
+            if (mode === 'rest') { w = 'none'; c = 'none'; }
+            else if (mode === 'cardio') { w = 'none'; c = (typeof e.cardio === 'string' && e.cardio.trim()) ? e.cardio.trim().slice(0, 80) : 'auto'; }
+            else if (mode === 'combo') {
+              w = (typeof e.weights === 'string' && e.weights.trim()) ? e.weights.trim().slice(0, 120) :
+                (typeof e.templateId === 'string' && e.templateId ? 'template:' + e.templateId.slice(0, 80) : 'auto');
+              c = (typeof e.cardio === 'string' && e.cardio.trim()) ? e.cardio.trim().slice(0, 80) : 'auto';
+            } else {
+              w = (typeof e.weights === 'string' && e.weights.trim()) ? e.weights.trim().slice(0, 120) :
+                (typeof e.templateId === 'string' && e.templateId ? 'template:' + e.templateId.slice(0, 80) :
+                  (typeof e.name === 'string' && e.name.trim() ? e.name.trim().slice(0, 120) : 'auto'));
+              c = (typeof e.cardio === 'string' && e.cardio.trim()) ? e.cardio.trim().slice(0, 80) :
+                (e.cardio === true ? 'auto' : 'none');
+            }
+          }
+          var derivedMode = (w === 'none' && c === 'none') ? 'rest' :
+            (w === 'none' ? 'cardio' : (c === 'none' ? 'routine' : (e.mode === 'combo' || (w !== 'auto' && c !== 'auto') ? 'combo' : 'routine')));
+          clean = { v: 2, mode: derivedMode, name: String(e.name || ''), weights: w, cardio: c };
+          if (typeof e.templateId === 'string' && e.templateId.length <= 80 && w !== 'none' && w !== 'auto') clean.templateId = e.templateId;
+          else if (w.indexOf('template:') === 0) clean.templateId = w.slice(9, 89);
+        }
+        if (!clean) return;
         if (scope === 'weekdays') {
           var i = parseInt(k, 10);
           if (i >= 0 && i <= 6) out.weekdays[String(i)] = clean;
@@ -2274,7 +2345,57 @@
     return true;
   }
 
+  var CARDIO_PLAN_GOALS = [
+    { value: 'goal:fat_loss', i18nKey: 'cardioPlanFatLoss', goalKey: 'fat_loss', activityId: '' },
+    { value: 'goal:hiit', i18nKey: 'cardioPlanHiit', goalKey: 'hiit', activityId: '' },
+    { value: 'goal:endurance', i18nKey: 'cardioPlanEndurance', goalKey: 'endurance', activityId: '' },
+    { value: 'goal:health_steps', i18nKey: 'cardioPlanHealthSteps', goalKey: 'health_steps', activityId: '' }
+  ];
+  var CARDIO_PLAN_DISCIPLINES = [
+    { value: 'activity:walking', i18nKey: 'cardioDiscWalking', activityId: 'outdoor_walk', aliases: ['outdoor_walk', 'walking'] },
+    { value: 'activity:running', i18nKey: 'cardioDiscRunning', activityId: 'running', aliases: ['running'] },
+    { value: 'activity:stationary_bike', i18nKey: 'cardioDiscBike', activityId: 'stationary_bike', aliases: ['stationary_bike'] },
+    { value: 'activity:swimming', i18nKey: 'cardioDiscSwimming', activityId: 'swimming', aliases: ['swimming'] },
+    { value: 'activity:elliptical', i18nKey: 'cardioDiscElliptical', activityId: 'elliptical', aliases: ['elliptical'] },
+    { value: 'activity:rowing_machine', i18nKey: 'cardioDiscRowing', activityId: 'rowing_machine', aliases: ['rowing_machine'] },
+    { value: 'activity:jump_rope', i18nKey: 'cardioDiscJumpRope', activityId: 'jump_rope', aliases: ['jump_rope'] }
+  ];
+
+  function findCardioPlanOption(val) {
+    var raw = String(val || '').trim();
+    if (!raw || raw === 'auto' || raw === 'none') return null;
+    var i, item;
+    for (i = 0; i < CARDIO_PLAN_GOALS.length; i++) {
+      item = CARDIO_PLAN_GOALS[i];
+      if (item.value === raw || item.goalKey === raw) {
+        return { value: item.value, name: t(item.i18nKey), goalKey: item.goalKey, activityId: '', isDiscipline: false };
+      }
+    }
+    for (i = 0; i < CARDIO_PLAN_DISCIPLINES.length; i++) {
+      item = CARDIO_PLAN_DISCIPLINES[i];
+      if (item.value === raw || item.activityId === raw || (item.aliases && item.aliases.indexOf(raw) >= 0)) {
+        return { value: item.value, name: t(item.i18nKey), goalKey: cardioConfig.goal, activityId: item.activityId, isDiscipline: true };
+      }
+    }
+    return null;
+  }
+
   function weightsOptionForWeekday(wd) {
+    if (routineConfig.activeTemplateId) {
+      var activeTpl = findTemplate(routineConfig.activeTemplateId);
+      if (activeTpl && activeTpl.sessions && activeTpl.sessions.length) {
+        var tplSess = activeTpl.sessions.filter(function (s) { return s.dayKey === wd; })[0];
+        if (!tplSess) return null;
+        return {
+          name: tplSess.name || activeTpl.name,
+          optionValue: 'template:' + activeTpl.id,
+          templateId: activeTpl.id,
+          split: SPLIT_DAYS[activeTpl.split] ? activeTpl.split : routineConfig.split,
+          dayKey: wd,
+          assigned: false
+        };
+      }
+    }
     var split = routineConfig.split;
     if ((SPLIT_DAYS[split] || []).indexOf(wd) < 0) return null;
     var sess = getSplitSessionInfo(split, wd) || {};
@@ -2351,35 +2472,46 @@
   }
 
   function buildPlanEntry(raw, wd, source) {
-    var isAuto = !raw || raw.mode === 'auto';
+    var rawWeights = (raw && typeof raw.weights === 'string' && raw.weights) ? raw.weights : 'auto';
+    var rawCardio = (raw && typeof raw.cardio === 'string' && raw.cardio) ? raw.cardio :
+      (raw && raw.mode === 'rest' ? 'none' :
+        (raw && raw.mode === 'routine' && raw.cardio !== true ? 'none' : 'auto'));
+    var isAuto = !raw || (rawWeights === 'auto' && rawCardio === 'auto' && raw.mode !== 'combo');
     var weightsPart = null, cardioPart = null;
-    if (isAuto) {
-      weightsPart = weightsOptionForWeekday(wd);
+
+    if (rawWeights === 'auto') {
+      weightsPart = weightsOptionForWeekday(wd) || (raw && raw.mode === 'combo' ? defaultComboWeightsPart(wd) : null);
+    } else if (rawWeights !== 'none') {
+      weightsPart = explicitWeightsPart(raw, wd);
+    }
+
+    if (rawCardio === 'auto') {
       if (cardioIsEnabled() && cardioScheduledOn(wd, !!weightsPart)) {
-        cardioPart = { name: cardioPlanName(), goal: cardioConfig.goal };
+        cardioPart = { value: 'auto', name: cardioPlanName(), goal: cardioConfig.goal, activity: '' };
       }
-    } else if (raw.mode === 'routine' || raw.mode === 'combo') {
-      weightsPart = explicitWeightsPart(raw, wd) ||
-        (raw.mode === 'combo' ? defaultComboWeightsPart(wd) : weightsOptionForWeekday(wd));
-      if (raw.mode === 'combo' || raw.cardio === true) {
-        cardioPart = { name: cardioPlanName(), goal: cardioConfig.goal };
+    } else if (rawCardio !== 'none') {
+      var cOpt = findCardioPlanOption(rawCardio);
+      if (cOpt) {
+        cardioPart = { value: cOpt.value, name: cOpt.name, goal: cOpt.goalKey, activity: cOpt.activityId, isDiscipline: cOpt.isDiscipline };
+      } else if (cardioIsEnabled()) {
+        cardioPart = { value: 'auto', name: cardioPlanName(), goal: cardioConfig.goal, activity: '' };
       }
-    } else if (raw.mode === 'cardio') {
-      cardioPart = { name: cardioPlanName(), goal: cardioConfig.goal };
     }
 
     var mode = weightsPart ? (cardioPart ? 'combo' : 'routine') : (cardioPart ? 'cardio' : 'rest');
     var name;
     if (weightsPart && cardioPart) name = weightsPart.name + ' + ' + cardioPart.name;
     else if (weightsPart) name = weightsPart.name;
-    else if (cardioPart) name = t('planSoloCardio') + ' · ' + getCardioGoalName(cardioConfig.goal);
-    else name = t('planRest');
+    else if (cardioPart) name = t('planSoloCardio') + ' · ' + cardioPart.name;
+    else name = t('planRestDay');
 
     return {
       mode: mode,
       name: name,
       auto: isAuto,
       source: isAuto ? 'auto' : source,
+      rawWeights: rawWeights,
+      rawCardio: rawCardio,
       parts: { weights: weightsPart, cardio: cardioPart }
     };
   }
@@ -2601,9 +2733,31 @@
     return opt ? opt.name : t('planRoutine');
   }
 
-  // Todas las opciones siguen disponibles en el editor del calendario y en el
-  // plan semanal: Auto, Descanso, Cardio, Pesas + Cardio, divisiones completas
-  // (Full Body, Torso/Pierna, PPL, ...) y cada sesión A/B/C de esas divisiones.
+  function weightsOptionsHtml(selected) {
+    var html = '<option value="auto"' + (selected === 'auto' ? ' selected' : '') + '>' + esc(t('planAutoActive')) + '</option>';
+    html += '<option value="none"' + (selected === 'none' ? ' selected' : '') + '>' + esc(t('planNoWeights')) + '</option>';
+    getRoutineOptionCatalog().forEach(function (opt) {
+      html += '<option value="' + attr(opt.value) + '"' + (selected === opt.value ? ' selected' : '') + '>' + esc(opt.name) + '</option>';
+    });
+    return html;
+  }
+
+  function cardioOptionsHtml(selected) {
+    var html = '<option value="auto"' + (selected === 'auto' ? ' selected' : '') + '>' + esc(t('planAutoActive')) + '</option>';
+    html += '<option value="none"' + (selected === 'none' ? ' selected' : '') + '>' + esc(t('planNoCardio')) + '</option>';
+    html += '<optgroup label="' + attr(t('planCardioGroupPlans')) + '">';
+    CARDIO_PLAN_GOALS.forEach(function (item) {
+      html += '<option value="' + attr(item.value) + '"' + (selected === item.value ? ' selected' : '') + '>' + esc(t(item.i18nKey)) + '</option>';
+    });
+    html += '</optgroup>';
+    html += '<optgroup label="' + attr(t('planCardioGroupDisciplines')) + '">';
+    CARDIO_PLAN_DISCIPLINES.forEach(function (item) {
+      html += '<option value="' + attr(item.value) + '"' + (selected === item.value ? ' selected' : '') + '>' + esc(t(item.i18nKey)) + '</option>';
+    });
+    html += '</optgroup>';
+    return html;
+  }
+
   function planOptionsHtml(selected, includeAuto) {
     var html = includeAuto ? '<option value="auto"' + (selected === 'auto' ? ' selected' : '') + '>' + esc(planAutoLabel()) + '</option>' : '';
     html += '<option value="rest"' + (selected === 'rest' ? ' selected' : '') + '>' + esc(t('planRest')) + '</option>';
@@ -2619,14 +2773,41 @@
     return buildPlanEntry(weeklyPlan.weekdays[wd], wd, 'weekday');
   }
 
+  function isOverrideActive(override) {
+    if (!override || typeof override !== 'object') return false;
+    if (override.v === 2) return (override.weights && override.weights !== 'auto') || (override.cardio && override.cardio !== 'auto') || override.mode === 'combo';
+    return !!(override.mode && override.mode !== 'auto');
+  }
+
   function resolvePlanEntry(dateIso) {
     var key = validIso(dateIso) ? dateIso : todayIso();
     var wd = dow(parse(key));
     var override = weeklyPlan.dates[key];
-    if (override && override.mode && override.mode !== 'auto') {
+    if (isOverrideActive(override)) {
       return buildPlanEntry(override, wd, 'date');
     }
     return weekdayPlanEntry(wd);
+  }
+
+  function planWeightsValueOf(raw, entry) {
+    if (!raw || !raw.weights || raw.weights === 'auto') {
+      if (raw && raw.mode === 'combo' && entry && entry.parts && entry.parts.weights && entry.parts.weights.optionValue) {
+        return entry.parts.weights.optionValue;
+      }
+      return 'auto';
+    }
+    if (raw.weights === 'none') return 'none';
+    var chosen = findRoutineOption(raw.weights) || (raw.name ? findRoutineOption(raw.name) : null);
+    if (chosen) return chosen.value;
+    if (raw.templateId && findTemplate(raw.templateId)) return 'template:' + raw.templateId;
+    return 'auto';
+  }
+
+  function planCardioValueOf(raw) {
+    if (!raw || !raw.cardio || raw.cardio === 'auto') return 'auto';
+    if (raw.cardio === 'none') return 'none';
+    var opt = findCardioPlanOption(raw.cardio);
+    return opt ? opt.value : 'auto';
   }
 
   function planValueOf(entry) {
@@ -2646,9 +2827,6 @@
     if (Storage.savePlan) Storage.savePlan(weeklyPlan); else save(LS_PLAN, weeklyPlan);
   }
 
-  // Los overrides por fecha son puntuales. Cuando el Plan semanal cambia para
-  // un día de la semana, se retiran los antiguos de ese mismo día para que no
-  // tapen la nueva asignación en "Plan de hoy" ni en el calendario.
   function weekdayOfDateKey(dateKey) {
     return validIso(dateKey) ? dow(parse(dateKey)) : -1;
   }
@@ -2674,9 +2852,6 @@
     return !!(match && match[1] === split);
   }
 
-  // Si la división activa cambia, los días del Plan semanal que apuntaban a la
-  // división anterior se reapuntan a la nueva. Así el plan no queda congelado
-  // con una rutina que el usuario ya no tiene seleccionada.
   function syncPlanForSplit(oldSplit, newSplit) {
     if (!oldSplit || !newSplit || oldSplit === newSplit) return false;
     var changed = false;
@@ -2685,7 +2860,13 @@
         var raw = scope[key];
         if (!planEntryLinkedToSplit(raw, oldSplit)) return;
         if (String(raw.weights || '') === 'split:' + oldSplit) {
-          delete scope[key];
+          if (raw.cardio && raw.cardio !== 'auto') {
+            raw.weights = 'auto';
+            raw.name = '';
+            delete raw.templateId;
+          } else {
+            delete scope[key];
+          }
           changed = true;
           return;
         }
@@ -2704,23 +2885,35 @@
     return changed;
   }
 
-  function savePlanValue(scope, key, value) {
+  function savePlanPair(scope, key, weightsVal, cardioVal) {
     var target = (scope === 'dates') ? weeklyPlan.dates : weeklyPlan.weekdays;
-    if (value === 'auto') {
+    var w = (typeof weightsVal === 'string' && weightsVal) ? weightsVal : 'auto';
+    var c = (typeof cardioVal === 'string' && cardioVal) ? cardioVal : 'auto';
+    if (w === 'auto' && c === 'auto') {
       delete target[key];
-    } else if (value === 'rest' || value === 'cardio') {
-      target[key] = { mode: value, name: '' };
-    } else if (value === 'combo') {
-      target[key] = { mode: 'combo', name: '', cardio: true };
     } else {
-      var entry = { mode: 'routine', name: optionName(value), weights: value };
-      if (value.indexOf('template:') === 0) entry.templateId = value.slice(9);
+      var mode = (w === 'none' && c === 'none') ? 'rest' :
+        (w === 'none' ? 'cardio' : (c === 'none' ? 'routine' : (w !== 'auto' && c !== 'auto' ? 'combo' : 'routine')));
+      var entry = {
+        v: 2,
+        mode: mode,
+        name: (w !== 'auto' && w !== 'none') ? optionName(w) : '',
+        weights: w,
+        cardio: c
+      };
+      if (w.indexOf('template:') === 0) entry.templateId = w.slice(9);
       target[key] = entry;
     }
-    // El Plan semanal manda: al editar un día se descartan los overrides
-    // viejos (dayOverrides / fechas) que podrían contradecirlo.
     if (scope === 'weekdays') clearPlanDateOverridesForWeekday(key);
     persistWeeklyPlan();
+  }
+
+  function savePlanValue(scope, key, value) {
+    if (value === 'auto') savePlanPair(scope, key, 'auto', 'auto');
+    else if (value === 'rest') savePlanPair(scope, key, 'none', 'none');
+    else if (value === 'cardio') savePlanPair(scope, key, 'none', 'auto');
+    else if (value === 'combo') savePlanPair(scope, key, 'auto', 'auto');
+    else savePlanPair(scope, key, value, 'none');
   }
 
   function trainedOn(dateIso) {
@@ -2936,14 +3129,17 @@
     if (!box) return;
     if (!selectedCalDate) { box.hidden = true; return; }
     box.hidden = false;
+    var wd = dow(parse(selectedCalDate));
+    var override = weeklyPlan.dates[selectedCalDate];
+    var raw = isOverrideActive(override) ? override : weeklyPlan.weekdays[wd];
     var entry = resolvePlanEntry(selectedCalDate);
     if ($('calDayLabel')) $('calDayLabel').textContent = fmtDate(selectedCalDate);
-    if ($('calDayPlanSelect')) $('calDayPlanSelect').innerHTML = planOptionsHtml(planValueOf(entry), true);
+    if ($('calDayWeightsSelect')) $('calDayWeightsSelect').innerHTML = weightsOptionsHtml(planWeightsValueOf(raw, entry));
+    if ($('calDayCardioSelect')) $('calDayCardioSelect').innerHTML = cardioOptionsHtml(planCardioValueOf(raw));
     if ($('calDayClear')) $('calDayClear').hidden = !weeklyPlan.dates[selectedCalDate];
     if ($('calDaySummary')) {
       var summary = t('planCurrent') + ': ' + entry.name;
-      if (entry.mode !== 'cardio' && entry.parts && entry.parts.cardio) {
-        summary += ' · ' + t('planCardioAssigned') + ': ' + getCardioGoalName(entry.parts.cardio.goal || cardioConfig.goal);
+      if (entry.parts && entry.parts.cardio && !entry.parts.cardio.isDiscipline) {
         var equipDetail = cardioPlanDetail(3);
         if (equipDetail) summary += ' (' + equipDetail + ')';
       }
@@ -2967,19 +3163,18 @@
   // que antes se cortaban con "..." en la columna derecha del plan semanal.
   function weekPlanTagsHtml(entry) {
     var chips = [], parts = entry.parts || {};
-    var cardioName = (entry.mode === 'cardio' && entry.name) ? entry.name :
-      ((parts.cardio && parts.cardio.name) ? parts.cardio.name : t('tabCardio'));
+    var cardioName = (parts.cardio && parts.cardio.name) ? parts.cardio.name : t('tabCardio');
     if (parts.weights && parts.weights.name) {
       chips.push({ label: parts.weights.name, title: parts.weights.name });
     }
     if (parts.cardio) {
-      // Con pesas, el chip de cardio queda corto ("Cardio"); el detalle del
-      // objetivo se conserva en el tooltip. Si es solo cardio, se muestra
-      // completo ("Cardio · Quema de Grasa") y se ajusta con white-space:normal.
-      chips.push({ label: parts.weights ? t('tabCardio') : cardioName, title: cardioName });
+      chips.push({
+        label: parts.weights ? cardioName : (t('planSoloCardio') + ' · ' + cardioName),
+        title: cardioName
+      });
     }
     if (!chips.length) {
-      var fallback = entry.name || t('planRest');
+      var fallback = entry.name || t('planRestDay');
       chips.push({ label: fallback, title: fallback });
     }
     var cls = 'tag ' + (entry.mode === 'rest' ? 'no' : 'yes');
@@ -2994,13 +3189,28 @@
     var names = t('dayNames') || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     var monday = addDays(today(), -dow(today())), wdToday = dow(today());
     box.innerHTML = names.map(function (name, i) {
+      var raw = weeklyPlan.weekdays[i];
       var entry = weekdayPlanEntry(i);
       var dateIso = iso(addDays(monday, i));
+      var wVal = planWeightsValueOf(raw, entry);
+      var cVal = planCardioValueOf(raw);
       return '<div class="week-plan-row' + (i === wdToday ? ' today' : '') + '">' +
-        '<span class="plan-day">' + esc(name) + '</span>' +
-        '<select data-week-day="' + i + '" aria-label="' + attr(name + ' · ' + t('planDayPlan')) + '">' +
-          planOptionsHtml(planValueOf(entry), true) + '</select>' +
-        '<div class="week-plan-tags">' + weekPlanTagsHtml(entry) + '</div>' +
+        '<div class="week-plan-head">' +
+          '<span class="plan-day">' + esc(name) + '</span>' +
+          '<div class="week-plan-tags">' + weekPlanTagsHtml(entry) + '</div>' +
+        '</div>' +
+        '<div class="week-plan-controls">' +
+          '<label class="week-plan-field">' +
+            '<span>' + esc(t('tabWeights')) + '</span>' +
+            '<select data-week-day="' + i + '" data-plan-part="weights" aria-label="' + attr(name + ' · ' + t('tabWeights')) + '">' +
+              weightsOptionsHtml(wVal) + '</select>' +
+          '</label>' +
+          '<label class="week-plan-field">' +
+            '<span>' + esc(t('tabCardio')) + '</span>' +
+            '<select data-week-day="' + i + '" data-plan-part="cardio" aria-label="' + attr(name + ' · ' + t('tabCardio')) + '">' +
+              cardioOptionsHtml(cVal) + '</select>' +
+          '</label>' +
+        '</div>' +
         '<span class="sr-only">' + esc(fmtDate(dateIso)) + '</span>' +
         '</div>';
     }).join('');
@@ -3020,25 +3230,27 @@
       tag.textContent = tagLabel;
     }
     if (info) {
+      var parts = entry.parts || {};
       var sessionLabel = entry.name;
-      if (entry.parts && entry.parts.weights) {
+      var exNames = [];
+      if (parts.weights) {
         var weightsPlan = getWeightsPlanForDate(activeDate);
-        var exNames = (weightsPlan && weightsPlan.exercises || []).map(function (ex) {
+        exNames = (weightsPlan && weightsPlan.exercises || []).map(function (ex) {
           var exObj = EX_NAME_MAP[ex.key];
           return exObj ? getExerciseName(ex.key, curLang) : (ex.name || ex.key);
         }).filter(Boolean);
-        if (exNames.length) {
-          if (entry.mode === 'combo' && entry.parts.cardio && entry.parts.weights.name) {
-            sessionLabel = entry.parts.weights.name + ' · ' + exNames.join(', ') + ' + ' + entry.parts.cardio.name;
-          } else {
-            sessionLabel = entry.name + ' · ' + exNames.join(', ');
-          }
-        }
+      }
+      if (entry.mode === 'combo' && parts.weights && parts.cardio) {
+        sessionLabel = parts.weights.name + (exNames.length ? ' (' + exNames.join(', ') + ')' : '') +
+          ' + ' + t('tabCardio') + ': ' + parts.cardio.name;
+      } else if (entry.mode === 'routine' && parts.weights) {
+        sessionLabel = parts.weights.name + (exNames.length ? ' (' + exNames.join(', ') + ')' : '');
+      } else if (entry.mode === 'cardio' && parts.cardio) {
+        sessionLabel = t('planSoloCardio') + ' · ' + parts.cardio.name;
+      } else {
+        sessionLabel = t('planRestDay');
       }
       var text = t('planTodayPrefix') + ': ' + sessionLabel;
-      if (entry.mode !== 'cardio' && entry.parts && entry.parts.cardio) {
-        text += ' · ' + t('planCardioAssigned') + ': ' + getCardioGoalName(entry.parts.cardio.goal || cardioConfig.goal);
-      }
       if (entry.source === 'date') text += ' · ' + t('planSpecificDay');
       else if (entry.auto) text += ' · ' + t('planAuto');
       if (trainedOn(activeDate)) text += ' · ' + t('planDoneToday');
@@ -3052,27 +3264,40 @@
     }
   }
 
-  // Banner sutil que informa cuando la pestaña abierta no coincide con el Plan
-  // semanal. No oculta nada: solo contextualiza la sesión que ya está visible.
+  // Banner sutil que informa el estado del día según el Plan semanal.
+  // No oculta nada: solo contextualiza la sesión que ya está visible.
   function planModeBannerHtml(tab) {
     var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
     var entry = resolvePlanEntry(activeDate);
+    var parts = entry.parts || {};
     var message = '', target = '', action = '';
-    if (tab === 'weights' && entry.mode === 'cardio') {
-      message = t('planBannerCardioOnly');
-      target = 'cardio';
-      action = t('planBannerGoCardio');
-    } else if (tab === 'cardio' && entry.mode === 'routine') {
-      message = t('planBannerWeightsOnly');
-      target = 'pesas';
-      action = t('planBannerGoWeights');
+    if (tab === 'cardio') {
+      if (parts.cardio) {
+        message = t('planBannerCardioToday').replace('{cardio}', parts.cardio.name);
+      } else if (parts.weights) {
+        message = t('planBannerNoCardioWeights').replace('{weights}', parts.weights.name);
+        target = 'pesas';
+        action = t('planBannerGoWeights');
+      } else {
+        message = t('planBannerRestDay');
+        target = 'plan';
+        action = t('btnViewPlan');
+      }
+    } else if (tab === 'weights') {
+      if (entry.mode === 'cardio') {
+        message = t('planBannerNoWeightsCardio').replace('{cardio}', (parts.cardio && parts.cardio.name) || t('tabCardio'));
+        target = 'cardio';
+        action = t('planBannerGoCardio');
+      } else {
+        return '';
+      }
     } else {
       return '';
     }
     return '<div class="plan-banner" role="status">' +
       '<span class="plan-banner-text">' + esc(message) + '</span>' +
-      '<button type="button" class="btn-subtle plan-banner-go" onclick="window.PulseFit.showTab(\'' + target + '\')">' +
-        esc(action) + '</button>' +
+      (target ? '<button type="button" class="btn-subtle plan-banner-go" onclick="window.PulseFit.showTab(\'' + target + '\')">' +
+        esc(action) + '</button>' : '') +
     '</div>';
   }
 
@@ -3311,21 +3536,32 @@
       selectedCalDate = btn.getAttribute('data-cal-date');
       renderCalendar();
     });
-    if ($('calDayPlanSelect')) $('calDayPlanSelect').addEventListener('change', function (e) {
+    function saveCalDayFromSelectors() {
       if (!selectedCalDate) return;
-      savePlanValue('dates', selectedCalDate, e.target.value);
+      var wSel = $('calDayWeightsSelect');
+      var cSel = $('calDayCardioSelect');
+      savePlanPair('dates', selectedCalDate, wSel ? wSel.value : 'auto', cSel ? cSel.value : 'auto');
+      cardioActivityManual = false;
       render();
-    });
+    }
+    if ($('calDayWeightsSelect')) $('calDayWeightsSelect').addEventListener('change', saveCalDayFromSelectors);
+    if ($('calDayCardioSelect')) $('calDayCardioSelect').addEventListener('change', saveCalDayFromSelectors);
     if ($('calDayClear')) $('calDayClear').addEventListener('click', function () {
       if (!selectedCalDate) return;
       delete weeklyPlan.dates[selectedCalDate];
+      cardioActivityManual = false;
       persistWeeklyPlan();
       render();
     });
     if ($('weekPlan')) $('weekPlan').addEventListener('change', function (e) {
       var sel = e.target && e.target.closest ? e.target.closest('[data-week-day]') : null;
       if (!sel) return;
-      savePlanValue('weekdays', sel.getAttribute('data-week-day'), sel.value);
+      var wd = sel.getAttribute('data-week-day');
+      var row = sel.closest ? sel.closest('.week-plan-row') : null;
+      var wSel = row ? row.querySelector('[data-plan-part="weights"]') : null;
+      var cSel = row ? row.querySelector('[data-plan-part="cardio"]') : null;
+      savePlanPair('weekdays', wd, wSel ? wSel.value : 'auto', cSel ? cSel.value : 'auto');
+      cardioActivityManual = false;
       render();
     });
     if ($('btnTodayPlanGo')) $('btnTodayPlanGo').addEventListener('click', function () {
@@ -3408,8 +3644,8 @@
     }
   }
 
-  window.prefillCardio = function (equipId) {
-    var goalKey = cardioConfig.goal;
+  window.prefillCardio = function (equipId, goalOverride) {
+    var goalKey = (goalOverride && CARDIO_GOALS[goalOverride]) ? goalOverride : cardioConfig.goal;
     var goalDef = CARDIO_GOALS[goalKey] || CARDIO_GOALS.fat_loss;
     var equipName = getCardioEquipmentName(equipId, curLang);
 
@@ -3431,6 +3667,7 @@
         actSel.appendChild(opt);
       }
       actSel.value = equipId;
+      cardioActivityManual = true;
     }
 
     if ($('minutes')) $('minutes').value = goalDef.defaultMinutes;
@@ -3455,9 +3692,13 @@
     var body = $('cardioSuggestedBody');
     if (!body) return;
 
+    var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
+    var planEntry = resolvePlanEntry(activeDate);
+    var plannedCardio = (planEntry && planEntry.parts && planEntry.parts.cardio) || null;
     var banner = planModeBannerHtml('cardio');
-    var goalKey = cardioConfig.goal;
+    var goalKey = (plannedCardio && plannedCardio.goal && CARDIO_GOALS[plannedCardio.goal]) ? plannedCardio.goal : cardioConfig.goal;
     var goalDef = CARDIO_GOALS[goalKey] || CARDIO_GOALS.fat_loss;
+    var plannedAct = (plannedCardio && plannedCardio.activity) || '';
 
     var goalBadge = $('cardioGoalBadge');
     if (goalBadge) goalBadge.textContent = getCardioGoalName(goalKey);
@@ -3471,12 +3712,17 @@
     var goalDesc = t(goalDef.descKey);
     var descHtml = '<div class="today-rest-box" style="margin-top:10px"><p style="margin:0;font-size:13px;color:var(--fg)">' + esc(goalDesc) + '</p></div>';
 
-    if (!cardioConfig.equipment.length) {
+    var equipList = cardioConfig.equipment.slice();
+    if (plannedAct) {
+      equipList = [plannedAct].concat(equipList.filter(function (id) { return id !== plannedAct; }));
+    }
+
+    if (!equipList.length) {
       body.innerHTML = banner + descHtml + '<p class="msg" style="margin:12px 0 4px">' + esc(t('noCardioEquipAvailable')) + '</p>';
       return;
     }
 
-    var rowsHtml = cardioConfig.equipment.map(function (equipId) {
+    var rowsHtml = equipList.map(function (equipId) {
       var equipName = getCardioEquipmentName(equipId, curLang);
       var protoText = getCardioProtocolText(equipId, goalKey, curLang);
       var targetStr = goalDef.targetDuration + ' · ' + getIntensityLabel(goalDef.targetIntensity);
@@ -3488,7 +3734,7 @@
         '</div>' +
         '<div class="today-ex-right">' +
           '<span class="today-ex-target">' + esc(targetStr) + '</span>' +
-          '<button type="button" class="btn-quick-log" onclick="window.prefillCardio(\'' + esc(equipId) + '\')">' + esc(t('btnLogExercise')) + '</button>' +
+          '<button type="button" class="btn-quick-log" onclick="window.prefillCardio(\'' + esc(equipId) + '\',\'' + esc(goalKey) + '\')">' + esc(t('btnLogExercise')) + '</button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -3499,12 +3745,21 @@
   function renderCardioActivitySelect() {
     var sel = $('cardioActivity');
     if (!sel) return;
-    var currentVal = sel.value;
+    var prevVal = sel.value;
+    var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
+    var planEntry = resolvePlanEntry(activeDate);
+    var plannedAct = (planEntry && planEntry.parts && planEntry.parts.cardio && planEntry.parts.cardio.activity) || '';
+    var shouldPrefillPlanned = !cardioActivityManual && (!editing || editing.type !== 'day') &&
+      !(days[activeDate] && days[activeDate].activity) && !!plannedAct;
+    var currentVal = shouldPrefillPlanned ? plannedAct : prevVal;
 
     var activeList = (cardioConfig.equipment.length ? cardioConfig.equipment : CARDIO_PRESETS.all).slice();
     // Las actividades alternativas siempre están disponibles, aunque el usuario
     // tenga una configuración anterior solo con máquinas.
     ALT_ACTIVITY_IDS.forEach(function (id) { if (activeList.indexOf(id) < 0) activeList.push(id); });
+    if (plannedAct && plannedAct !== 'otro' && activeList.indexOf(plannedAct) < 0) {
+      activeList.unshift(plannedAct);
+    }
 
     var optionsHtml = activeList.map(function (id) {
       var name = getCardioEquipmentName(id, curLang);
@@ -3518,7 +3773,9 @@
 
     optionsHtml += '<option value="otro"' + (currentVal === 'otro' ? ' selected' : '') + '>' + esc(t('optOtherCardio')) + '</option>';
     sel.innerHTML = optionsHtml;
+    if (currentVal && sel.value !== currentVal) sel.value = currentVal;
     syncCardioCustomField();
+    if (sel.value !== prevVal) renderCardioDetailBuilder();
     updateKcalEstimate();
   }
 
@@ -3568,12 +3825,27 @@
     // sesiones ya registradas (relleno + ✓), sin ocultar datos.
     renderWeekStrip();
 
-    // racha: cuenta cardio, pesas finalizadas o ambas.
-    var streak = 0, c = isTrainedDate(ts) ? tDay : addDays(tDay, -1);
-    while (isTrainedDate(iso(c))) { streak++; c = addDays(c, -1); }
+    // racha: cuenta cardio, pesas finalizadas o ambas; los días de descanso planificados no la rompen.
+    var trainedDates = collectTrainedDates();
+    var earliestTrained = trainedDates.length ? trainedDates[0] : '';
+    var streak = 0;
+    if (earliestTrained) {
+      var c = isTrainedDate(ts) ? tDay : addDays(tDay, -1);
+      for (var guard = 0; guard < 3650; guard++) {
+        var cs = iso(c);
+        if (isTrainedDate(cs)) {
+          streak++;
+        } else {
+          var dayPlan = resolvePlanEntry(cs);
+          if (!dayPlan || dayPlan.mode !== 'rest') break;
+        }
+        if (cs <= earliestTrained) break;
+        c = addDays(c, -1);
+      }
+    }
 
     var all = keys.map(function (k) { return days[k]; });
-    var trained = collectTrainedDates().length;
+    var trained = trainedDates.length;
     var km = all.reduce(function (a, r) { return a + num(r.km); }, 0);
     var kcal = all.reduce(function (a, r) { return a + num(r.kcal); }, 0);
     var steps = all.reduce(function (a, r) { return a + num(r.steps); }, 0);
@@ -3633,9 +3905,11 @@
     if ($('kcal')) $('kcal').dataset.auto = '';
     $('ex').checked = true;
     if ($('cardioIntensity')) $('cardioIntensity').value = 'moderada';
+    cardioActivityManual = false;
     if ($('cardioActivity') && $('cardioActivity').options.length) {
       $('cardioActivity').selectedIndex = 0;
     }
+    renderCardioActivitySelect();
     syncCardioCustomField();
     updateKcalEstimate();
     applyCardioDetailState(null);
@@ -3833,8 +4107,12 @@
 
   if ($('btnQuickFillCardio')) {
     $('btnQuickFillCardio').addEventListener('click', function () {
-      if (cardioConfig.equipment.length) {
-        window.prefillCardio(cardioConfig.equipment[0]);
+      var activeEntry = resolvePlanEntry(currentDate());
+      var plannedCardio = activeEntry && activeEntry.parts && activeEntry.parts.cardio;
+      var targetEquip = (plannedCardio && plannedCardio.activity) || (cardioConfig.equipment.length ? cardioConfig.equipment[0] : '');
+      var targetGoal = (plannedCardio && plannedCardio.goal) || cardioConfig.goal;
+      if (targetEquip) {
+        window.prefillCardio(targetEquip, targetGoal);
         syncCardioCustomField();
         updateKcalEstimate();
       } else {
@@ -3845,6 +4123,7 @@
 
   if ($('cardioActivity')) {
     $('cardioActivity').addEventListener('change', function () {
+      cardioActivityManual = true;
       syncCardioCustomField();
       renderCardioDetailBuilder();
       updateKcalEstimate();
@@ -5060,7 +5339,16 @@
         [weeklyPlan.weekdays, weeklyPlan.dates].forEach(function (scope) {
           Object.keys(scope).forEach(function (k) {
             var e = scope[k];
-            if (e && (e.templateId === id || e.weights === 'template:' + id)) delete scope[k];
+            if (e && (e.templateId === id || e.weights === 'template:' + id)) {
+              if (e.cardio && e.cardio !== 'auto') {
+                e.weights = 'auto';
+                e.name = '';
+                delete e.templateId;
+                e.mode = e.cardio === 'none' ? 'routine' : 'combo';
+              } else {
+                delete scope[k];
+              }
+            }
           });
         });
         if (Storage.savePlan) Storage.savePlan(weeklyPlan); else save(LS_PLAN, weeklyPlan);
@@ -5096,10 +5384,14 @@
     var sel = $('templateDaySelect');
     var dk = sel ? parseInt(sel.value, 10) : dow(today());
     if (!isFinite(dk) || dk < 0 || dk > 6) dk = dow(today());
+    var existingDay = weeklyPlan.weekdays[String(dk)];
+    var keepCardio = (existingDay && typeof existingDay.cardio === 'string' && existingDay.cardio) ? existingDay.cardio : 'auto';
     weeklyPlan.weekdays[String(dk)] = {
-      mode: 'routine',
+      v: 2,
+      mode: keepCardio === 'none' ? 'routine' : 'combo',
       name: tpl.name || t('templateUntitled'),
       weights: 'template:' + tpl.id,
+      cardio: keepCardio,
       templateId: tpl.id
     };
     clearPlanDateOverridesForWeekday(dk);
@@ -5117,14 +5409,18 @@
     tpl.sessions.forEach(function (s) {
       if (s.dayKey == null || s.dayKey < 0 || s.dayKey > 6) return;
       used[s.dayKey] = true;
+      var exDay = weeklyPlan.weekdays[s.dayKey];
+      var kc = (exDay && typeof exDay.cardio === 'string' && exDay.cardio) ? exDay.cardio : 'auto';
       weeklyPlan.weekdays[s.dayKey] = {
-        mode: 'routine', name: tpl.name, weights: 'template:' + tpl.id, templateId: tpl.id
+        v: 2, mode: kc === 'none' ? 'routine' : 'combo', name: tpl.name, weights: 'template:' + tpl.id, cardio: kc, templateId: tpl.id
       };
     });
     if (!Object.keys(used).length) {
       [0, 1, 2, 3, 4].forEach(function (wd) {
+        var exDay = weeklyPlan.weekdays[wd];
+        var kc = (exDay && typeof exDay.cardio === 'string' && exDay.cardio) ? exDay.cardio : 'auto';
         weeklyPlan.weekdays[wd] = {
-          mode: 'routine', name: tpl.name, weights: 'template:' + tpl.id, templateId: tpl.id
+          v: 2, mode: kc === 'none' ? 'routine' : 'combo', name: tpl.name, weights: 'template:' + tpl.id, cardio: kc, templateId: tpl.id
         };
       });
     }
@@ -5290,8 +5586,8 @@
 
     weeklyPlan = defaultPlan();
     if (demoTemplate) {
-      weeklyPlan.weekdays['0'] = { mode: 'routine', name: demoTemplate.name, weights: 'template:' + demoTemplate.id, templateId: demoTemplate.id };
-      weeklyPlan.weekdays['2'] = { mode: 'routine', name: demoTemplate.name, weights: 'template:' + demoTemplate.id, templateId: demoTemplate.id };
+      weeklyPlan.weekdays['0'] = { v: 2, mode: 'routine', name: demoTemplate.name, weights: 'template:' + demoTemplate.id, cardio: 'auto', templateId: demoTemplate.id };
+      weeklyPlan.weekdays['2'] = { v: 2, mode: 'routine', name: demoTemplate.name, weights: 'template:' + demoTemplate.id, cardio: 'auto', templateId: demoTemplate.id };
       routineConfig.name = demoTemplate.name;
       routineConfig.activeTemplateId = demoTemplate.id;
     }
@@ -5811,9 +6107,11 @@
   }
   loadConfig();
   loadCardioConfig();
-  var rawInitPlan = Storage.loadPlan ? Storage.loadPlan() : load(LS_PLAN);
-  var initPlanMigrated = stripLegacySplitHeaders(rawInitPlan);
+  var rawStoredInitPlan = load(LS_PLAN);
+  var rawInitPlan = Storage.loadPlan ? Storage.loadPlan() : rawStoredInitPlan;
+  var initPlanMigrated = hasLegacyPlanEntries(rawStoredInitPlan) || stripLegacySplitHeaders(rawInitPlan);
   weeklyPlan = normalizePlan(rawInitPlan);
+  if (migrateLegacyPlanEntries(weeklyPlan)) initPlanMigrated = true;
   if (initPlanMigrated) persistWeeklyPlan();
   measures = (Storage.loadMeasures ? Storage.loadMeasures() : load(LS_MEASURES)) || {};
   templates = (Storage.loadTemplates ? Storage.loadTemplates() : load(LS_TEMPLATES)) || [];
@@ -5828,9 +6126,11 @@
     var pf = window.PulseFit, changed = false;
     var d = Storage.loadDays ? Storage.loadDays() : load(LS_DAYS);
     var l = Storage.loadLifts ? Storage.loadLifts() : load(LS_LIFTS);
-    var rawIdbPlan = Storage.loadPlan ? Storage.loadPlan() : load(LS_PLAN);
-    var idbPlanMigrated = stripLegacySplitHeaders(rawIdbPlan);
+    var rawStoredIdbPlan = load(LS_PLAN);
+    var rawIdbPlan = Storage.loadPlan ? Storage.loadPlan() : rawStoredIdbPlan;
+    var idbPlanMigrated = hasLegacyPlanEntries(rawStoredIdbPlan) || stripLegacySplitHeaders(rawIdbPlan);
     var plan = normalizePlan(rawIdbPlan);
+    if (migrateLegacyPlanEntries(plan)) idbPlanMigrated = true;
     var m = (Storage.loadMeasures ? Storage.loadMeasures() : load(LS_MEASURES)) || {};
     var tpl = (Storage.loadTemplates ? Storage.loadTemplates() : load(LS_TEMPLATES)) || [];
     var rc = Object.assign({}, routineConfig), cc = Object.assign({}, cardioConfig);
@@ -5950,6 +6250,8 @@
   window.PulseFit.showTab = showTab;
   window.PulseFit.resolvePlanEntry = resolvePlanEntry;
   window.PulseFit.planOptionsHtml = planOptionsHtml;
+  window.PulseFit.weightsOptionsHtml = weightsOptionsHtml;
+  window.PulseFit.cardioOptionsHtml = cardioOptionsHtml;
   window.PulseFit.applyLang = applyLang;
   window.PulseFit.requestNotifPermission = requestNotifPermission;
   window.PulseFit.render = render;

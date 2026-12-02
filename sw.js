@@ -2,7 +2,7 @@
 // Si cambiás algún archivo, subí la versión nueva y cambiá el número de CACHE para que se actualice.
 /* Etapa 1: sube la version con cada cambio. activate solo purga CacheStorage:
    nunca elimina IndexedDB (pulsefit_db) ni localStorage. */
-var CACHE = 'pulsefit-v40';
+var CACHE = 'pulsefit-v42';
 var SHELL = [
   './',
   './index.html',

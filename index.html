@@ -103,8 +103,9 @@
   <div class="tabs" role="tablist" aria-label="Secciones">
     <button class="tab" role="tab" type="button" id="tab-cardio" aria-controls="panel-cardio" aria-selected="true" data-i18n="tabCardio">Cardio</button>
     <button class="tab" role="tab" type="button" id="tab-pesas" aria-controls="panel-pesas" aria-selected="false" tabindex="-1" data-i18n="tabWeights">Pesas</button>
-    <button class="tab" role="tab" type="button" id="tab-total" aria-controls="panel-total" aria-selected="false" tabindex="-1" data-i18n="tabTotal">Total</button>
+    <button class="tab" role="tab" type="button" id="tab-comidas" aria-controls="panel-comidas" aria-selected="false" tabindex="-1" data-i18n="tabMeals">Comidas</button>
     <button class="tab" role="tab" type="button" id="tab-plan" aria-controls="panel-plan" aria-selected="false" tabindex="-1" data-i18n="tabPlan">Plan</button>
+    <button class="tab" role="tab" type="button" id="tab-total" aria-controls="panel-total" aria-selected="false" tabindex="-1" data-i18n="tabTotal">Total</button>
   </div>
 
   <div class="tabpanel" id="panel-cardio" role="tabpanel" aria-labelledby="tab-cardio">
@@ -201,16 +202,6 @@
         <div class="wide detail-builder" id="cardioDetailBuilder"></div>
         <p class="wide detail-preview" id="cardioDetailPreview" hidden></p>
         <label class="wide" for="entreno"><span data-i18n="labelCardioNotesExtra">Notas extra (opcional)</span><input type="text" id="entreno" data-i18n-ph="phCardioNotesExtra" placeholder="Ej: me sentí bien, sumé 2 min de calentamiento"></label>
-        <div class="group wide">
-          <h3 data-i18n="hMeals">Comidas</h3>
-          <div class="grid">
-            <label for="desayuno"><span data-i18n="desayuno">Desayuno</span><input type="text" id="desayuno"></label>
-            <label for="almuerzo"><span data-i18n="almuerzo">Almuerzo</span><input type="text" id="almuerzo"></label>
-            <label for="merienda"><span data-i18n="merienda">Merienda</span><input type="text" id="merienda"></label>
-            <label for="cena"><span data-i18n="cena">Cena</span><input type="text" id="cena"></label>
-            <label for="otros" class="wide"><span data-i18n="otros">Durante el día</span><input type="text" id="otros" data-i18n-ph="phMealsOther" placeholder="Snacks, comida fuera de horario, bebidas"></label>
-          </div>
-        </div>
         <div class="actions wide">
           <button class="primary" type="submit" id="save" data-i18n="btnSave">Guardar sesión</button>
           <button type="button" id="reset" data-i18n="btnReset">Limpiar</button>
@@ -324,7 +315,7 @@
 
     <section class="panel" aria-labelledby="h-lift">
       <h2 id="h-lift" data-i18n="hLogLift">Registrar ejercicio con peso</h2>
-      <form id="gf">
+      <form id="gf" novalidate>
         <input type="hidden" id="gdate">
         <label for="gtype"><span data-i18n="labelEquipment">Equipo</span>
           <select id="gtype">
@@ -345,7 +336,8 @@
         <div id="gLastRecordNote" class="wide" style="font-size:12px;color:var(--accent);font-weight:500;margin-top:-6px;display:none"></div>
         <label for="gsets"><span data-i18n="labelSets">Series</span><input type="number" id="gsets" min="1" step="1" inputmode="numeric" value="3"></label>
         <label for="greps"><span data-i18n="labelReps">Repeticiones</span><input type="number" id="greps" min="1" step="1" inputmode="numeric"></label>
-        <label for="gkg"><span data-i18n="labelKg">Peso (kg)</span><input type="number" id="gkg" min="0" step="0.5" inputmode="decimal"></label>
+        <label for="gkg"><span data-i18n="labelKg">Peso (kg)</span><input type="number" id="gkg" min="0.5" step="0.5" inputmode="decimal"></label>
+        <p class="msg wide bodyweight-hint" id="liftWeightHint" data-i18n="weightBodyweightHint" hidden>Peso corporal: deja el peso vacío si no usas lastre externo.</p>
         <div class="actions wide">
           <button class="primary" type="submit" id="gsave" data-i18n="btnAdd">Agregar</button>
           <span class="msg" id="gmsg" role="status"></span>
@@ -371,6 +363,11 @@
   </div>
 
   <div class="tabpanel" id="panel-total" role="tabpanel" aria-labelledby="tab-total" hidden>
+    <section class="panel" aria-labelledby="h-total-day">
+      <h2 id="h-total-day" data-i18n="hTotalDay">Resumen del día</h2>
+      <div id="totalDaySummary"></div>
+    </section>
+
     <section class="panel" aria-labelledby="h-week">
       <h2 id="h-week" data-i18n="hWeek">Esta semana</h2>
       <div class="week" id="week"></div>
@@ -461,6 +458,7 @@
           </label>
         </div>
         <p class="msg" id="calDaySummary"></p>
+        <p class="msg day-meals-count" id="calDayMeals"></p>
         <div id="calDayFinish"></div>
       </div>
     </section>
@@ -521,6 +519,38 @@
       <div class="measure-chart" id="measureChart"></div>
       <h3 style="margin-top:14px" data-i18n="measureHistory">Historial</h3>
       <div class="hist-list" id="measureList"></div>
+    </section>
+  </div>
+
+  <div class="tabpanel" id="panel-comidas" role="tabpanel" aria-labelledby="tab-comidas" hidden>
+    <section class="panel" aria-labelledby="h-meals">
+      <h2 id="h-meals" data-i18n="hMeals">Comidas</h2>
+      <p class="sub" data-i18n="mealsDesc" style="font-size:13px;margin:4px 0 0;color:var(--muted)">Registra tus comidas para la fecha seleccionada. Es un seguimiento nutricional independiente y no afecta tu racha ni tus días entrenados.</p>
+      <form id="mealsForm" class="meals-form-grid">
+        <input type="hidden" id="mealsDate">
+        <div class="meals-grid wide">
+          <label for="desayuno"><span data-i18n="desayuno">Desayuno</span><input type="text" id="desayuno"></label>
+          <label for="almuerzo"><span data-i18n="almuerzo">Almuerzo</span><input type="text" id="almuerzo"></label>
+          <label for="merienda"><span data-i18n="merienda">Merienda</span><input type="text" id="merienda"></label>
+          <label for="cena"><span data-i18n="cena">Cena</span><input type="text" id="cena"></label>
+          <label for="otros" class="wide"><span data-i18n="otros">Durante el día</span><input type="text" id="otros" data-i18n-ph="phMealsOther" placeholder="Snacks, comida fuera de horario, bebidas"></label>
+        </div>
+        <div class="actions wide">
+          <button class="primary" type="submit" id="btnSaveMeals" data-i18n="btnSaveMeals">Guardar comidas</button>
+          <button type="button" id="btnResetMeals" data-i18n="btnReset">Limpiar</button>
+          <span class="msg" id="mealsMsg" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="h-meals-summary">
+      <h2 id="h-meals-summary" data-i18n="hMealsSummary">Resumen de comidas del día</h2>
+      <div id="mealsDaySummary"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="h-meals-hist">
+      <h2 id="h-meals-hist" data-i18n="hMealsHist">Historial de comidas</h2>
+      <div class="hist-list" id="mealsHist"></div>
     </section>
   </div>
 

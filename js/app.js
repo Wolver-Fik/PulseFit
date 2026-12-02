@@ -1261,7 +1261,17 @@
 
   function weightsDoneOn(dateIso) {
     var record = dateIso ? days[dateIso] : null;
+    // Una marca automática solo es válida si TODOS los ejercicios planificados
+    // siguen registrados. Las marcas manuales del usuario se respetan siempre.
+    if (record && record.weightsDone === true && record.weightsDoneAuto) {
+      var autoPlan = getWeightsPlanForDate(dateIso);
+      if (autoPlan && autoPlan.exercises.length) return allPlannedWeightsDone(dateIso, autoPlan);
+    }
     if (record && typeof record.weightsDone === 'boolean') return record.weightsDone;
+    var plan = getWeightsPlanForDate(dateIso);
+    if (plan && plan.exercises && plan.exercises.length) {
+      return allPlannedWeightsDone(dateIso, plan);
+    }
     return liftsOnDate(dateIso).length > 0;
   }
 
@@ -1498,7 +1508,7 @@
   function isPastDate(s) { return !!s && s < todayIso(); }
 
   function syncDateMirrors(date) {
-    ['date', 'gdate'].forEach(function (id) { var m = $(id); if (m) m.value = date; });
+    ['date', 'gdate', 'mealsDate'].forEach(function (id) { var m = $(id); if (m) m.value = date; });
   }
 
   /* ---------- acciones compartidas por los tres historiales ---------- */
@@ -1694,22 +1704,53 @@
   }
 
   var EMPTY_MEAL_RE = /^(nada|none|ningun[ao]?|sin nada|n\/a|na|-)$/i;
-  function hasMealContent(r) {
-    return MEAL_KEYS.some(function (m) {
-      var v = String(r[m] == null ? '' : r[m]).trim();
+  // Bloques de comida (Desayuno, Almuerzo, Merienda, Cena, Durante el día) con
+  // contenido real. El conteo alimenta la pestaña Total y el calendario.
+  function filledMealKeys(record) {
+    if (!record) return [];
+    return MEAL_KEYS.filter(function (m) {
+      var v = String(record[m] == null ? '' : record[m]).trim();
       return !!v && !EMPTY_MEAL_RE.test(v);
     });
+  }
+  function hasMealContent(r) {
+    return filledMealKeys(r).length > 0;
+  }
+  function mealCountForDate(date) {
+    return filledMealKeys(days[date]).length;
+  }
+  function mealsIngestedLabel(count) {
+    var key = count === 0 ? 'mealsIngestedNone' : (count === 1 ? 'mealsIngested1' : 'mealsIngestedN');
+    return t(key).replace('{count}', fmt(count, 0));
+  }
+  function mealsCountLine(date) {
+    return fmtDateFull(date) + ' · ' + mealsIngestedLabel(mealCountForDate(date));
   }
 
   // Solo comidas con contenido real, en una línea separada por " · ".
   function compactMealHtml(r) {
     if (!r) return '';
-    return MEAL_KEYS.filter(function (m) {
-      var v = String(r[m] == null ? '' : r[m]).trim();
-      return !!v && !EMPTY_MEAL_RE.test(v);
-    }).map(function (m) {
+    return filledMealKeys(r).map(function (m) {
       return '<span class="hist-meal"><b>' + esc(t(m)) + ':</b> ' + esc(String(r[m]).trim()) + '</span>';
     }).join('<span class="hist-sep"> · </span>');
+  }
+
+  // Las comidas viven en el mismo registro diario que cardio y pesas, pero son
+  // un seguimiento independiente: nunca marcan el día como entrenado.
+  function copyMealFields(target, source) {
+    if (!target || !source) return target;
+    MEAL_KEYS.forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(source, key)) target[key] = source[key];
+    });
+    return target;
+  }
+
+  function hasNonMealDayContent(dateIso, record) {
+    var r = record || days[dateIso] || {};
+    return !!(r.exercised || r.weightsDone || num(r.km) || num(r.kcal) ||
+      num(r.steps) || num(r.minutes) ||
+      String(r.notes || '').trim() || String(r.entreno || '').trim() ||
+      liftsOnDate(dateIso).length);
   }
 
   function histPill(text, cls) {
@@ -1806,7 +1847,8 @@
     }
     if ($('gsets')) $('gsets').value = num(v.series) || 1;
     if ($('greps')) $('greps').value = num(v.reps) || 1;
-    if ($('gkg')) $('gkg').value = v.kg == null ? '' : v.kg;
+    if ($('gkg')) $('gkg').value = num(v.kg) > 0 ? v.kg : '';
+    updateLiftWeightHint();
     var note = $('gLastRecordNote');
     if (note) note.style.display = 'none';
     if ($('gf') && $('gf').scrollIntoView) $('gf').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1816,6 +1858,7 @@
   function refreshHistoryViews() {
     renderDays();
     renderTotalHistory();
+    renderTotalDaySummary();
     renderSelectedLifts(currentDate());
     renderLifts();
     if (typeof renderMeasures === 'function') renderMeasures();
@@ -1945,6 +1988,8 @@
       notice.textContent = isToday ? '' : t('editingPastDay').replace('{date}', fmtDate(date));
     }
     renderSelectedLifts(date);
+    renderMealsSummary(date);
+    renderTotalDaySummary();
     renderTodayPlan();
     renderWeekStrip();
     renderTodayRoutine();
@@ -1971,6 +2016,7 @@
         clearForm(true);
       }
     }
+    fillMealsForm(value);
   }
 
   function t(k) {
@@ -1981,6 +2027,13 @@
   function fmtDate(s) {
     var loc = LOCALE[curLang] || 'es-ES';
     return parse(s).toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  // Fecha numérica completa (dd/mm/aaaa o el equivalente local) para las líneas
+  // de conteo de comidas: "30/11/2026 · ingirió 3 comidas".
+  function fmtDateFull(s) {
+    var loc = LOCALE[curLang] || 'es-ES';
+    return parse(s).toLocaleDateString(loc, { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
 
   function fmt(n, dec) {
@@ -2968,21 +3021,29 @@
     return out;
   }
 
-  function plannedSetsFromSetsReps(setsReps) {
-    var match = /^(\d+)/.exec(String(setsReps || '').trim());
-    var sets = match ? +match[1] : 1;
-    return sets > 0 ? sets : 1;
+  function plannedWeightsProgress(dateIso, plan) {
+    var session = plan || getWeightsPlanForDate(dateIso);
+    if (!session || !session.exercises.length) return { done: 0, total: 0, complete: false };
+    var loggedMap = liftsSummaryForDate(dateIso);
+    var done = 0;
+    session.exercises.forEach(function (ex) {
+      var key = getCanonicalExerciseKey(ex.key || ex.name);
+      var logged = loggedMap[key];
+      if (logged && logged.count > 0) done++;
+    });
+    return { done: done, total: session.exercises.length, complete: done === session.exercises.length };
   }
 
   function allPlannedWeightsDone(dateIso, plan) {
     var session = plan || getWeightsPlanForDate(dateIso);
     if (!session || !session.exercises.length) return false;
-    var done = liftsSummaryForDate(dateIso);
+    var loggedMap = liftsSummaryForDate(dateIso);
+    // Solo se completa cuando TODOS los ejercicios sugeridos tienen al menos
+    // una serie registrada en la fecha activa.
     return session.exercises.every(function (ex) {
       var key = getCanonicalExerciseKey(ex.key || ex.name);
-      var logged = done[key];
-      if (!logged) return false;
-      return logged.series >= plannedSetsFromSetsReps(ex.setsReps);
+      var logged = loggedMap[key];
+      return !!(logged && logged.count > 0);
     });
   }
 
@@ -2996,10 +3057,25 @@
       ? t(isToday ? 'finishRoutineDone' : 'finishRoutineDayDone')
       : t(isToday ? 'finishRoutineToday' : 'finishRoutineDay');
     var hint = '';
+    var progressHtml = '';
     if (done && record && record.weightsDoneAuto) hint = t('finishRoutineAutoHint');
-    else if (!done) hint = t('finishRoutineHint');
+    else if (!done) {
+      hint = t('finishRoutineHint');
+      var progress = plannedWeightsProgress(dateIso, plan);
+      if (progress.total) {
+        var pct = Math.round(progress.done / progress.total * 100);
+        progressHtml = '<div class="finish-routine-progress" role="status">' +
+          '<span class="finish-routine-progress-text">' +
+            esc((t('finishRoutineProgress') || '{done} / {total}')
+              .replace('{done}', progress.done).replace('{total}', progress.total)) +
+          '</span>' +
+          '<span class="finish-routine-progress-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span>' +
+        '</div>';
+      }
+    }
 
     return '<div class="finish-routine-wrap">' +
+      progressHtml +
       '<button type="button" class="btn-finish-routine' + (done ? ' done' : '') + '"' +
         ' data-finish-routine="' + attr(dateIso) + '" aria-pressed="' + (done ? 'true' : 'false') + '">' +
         (done ? '<span class="finish-routine-check" aria-hidden="true">✓</span>' : '') +
@@ -3111,7 +3187,8 @@
       var recorded = compactCardioSummary(days[s]);
       var kindLabel = kindLabelFor(kinds);
       var calLabel = p.name + (recorded ? ' · ' + recorded : '') +
-        (kindLabel ? ' · ' + t('planLegendTrained') + ': ' + kindLabel : '');
+        (kindLabel ? ' · ' + t('planLegendTrained') + ': ' + kindLabel : '') +
+        ' · ' + mealsIngestedLabel(mealCountForDate(s));
       var kindDots = trained ? '<span class="cal-kinds" aria-hidden="true">' +
         (kinds.cardio ? '<i class="cal-kind cardio"></i>' : '') +
         (kinds.weights ? '<i class="cal-kind weights"></i>' : '') +
@@ -3154,6 +3231,7 @@
       }
       $('calDaySummary').textContent = summary;
     }
+    if ($('calDayMeals')) $('calDayMeals').textContent = mealsCountLine(selectedCalDate);
     if ($('calDayFinish')) {
       $('calDayFinish').innerHTML = selectedCalDate <= todayIso() ? finishRoutineButtonHtml(selectedCalDate) : '';
     }
@@ -3894,12 +3972,14 @@
     $('hist').innerHTML = cards;
   }
 
-  var TEXT_IDS = ['entreno', 'desayuno', 'almuerzo', 'merienda', 'cena', 'otros'];
+  // El formulario de cardio solo gestiona sus propios campos. Las comidas
+  // tienen su formulario independiente en la pestaña Comidas.
+  var CARDIO_TEXT_IDS = ['entreno'];
   function clearForm(keepDate) {
     if (!keepDate) setWorkoutDate(todayIso(), { load: false });
     var date = currentDate();
     syncDateMirrors(date);
-    ['km', 'kcal', 'steps', 'minutes', 'cardioLaps', 'cardioCustomActivity'].concat(TEXT_IDS).forEach(function (id) {
+    ['km', 'kcal', 'steps', 'minutes', 'cardioLaps', 'cardioCustomActivity'].concat(CARDIO_TEXT_IDS).forEach(function (id) {
       if ($(id)) $(id).value = '';
     });
     if ($('kcal')) $('kcal').dataset.auto = '';
@@ -3921,6 +4001,7 @@
     if ($('gsets')) $('gsets').value = goalDef.defaultSets;
     if ($('greps')) $('greps').value = goalDef.defaultReps;
     if ($('gkg')) $('gkg').value = '';
+    updateLiftWeightHint();
     var lastRecordNote = $('gLastRecordNote');
     if (lastRecordNote) lastRecordNote.style.display = 'none';
     say('msg', '');
@@ -3938,11 +4019,11 @@
     if ($('cardioCustomActivity')) $('cardioCustomActivity').value = r.customName || '';
     if ($('cardioCustomName')) $('cardioCustomName').value = r.customName || '';
     if ($('kcal')) $('kcal').dataset.auto = r.kcalAuto === false ? 'manual' : '';
-    TEXT_IDS.forEach(function (id) {
+    if ($('entreno')) {
       // `entreno` guarda el detalle compuesto; las notas van en `notes`.
       // Los registros antiguos sin `notes` mantienen su texto libre como nota.
-      $(id).value = id === 'entreno' ? (r.notes != null ? r.notes : (r.entreno || '')) : (r[id] || '');
-    });
+      $('entreno').value = r.notes != null ? r.notes : (r.entreno || '');
+    }
     $('ex').checked = !!r.exercised;
     if ($('cardioIntensity')) {
       $('cardioIntensity').value = r.intensity || 'moderada';
@@ -4006,15 +4087,16 @@
       entreno: detailText + (notes ? (detailText ? ' · ' : '') + notes : '')
     };
     if (notes) r.notes = notes;
-    TEXT_IDS.forEach(function (id) {
-      if (id === 'entreno') return;
-      var v = $(id).value.trim(); if (v) r[id] = v;
-    });
     var wasEditingDay = editing && editing.type === 'day' ? editing.key : null;
-    // El formulario de cardio no edita la marca de pesas: se conserva la que
-    // ya existiera en la fecha de destino o en el registro que se está moviendo.
-    if (wasEditingDay && wasEditingDay !== date) copyWeightsCompletion(r, days[wasEditingDay]);
+    // El formulario de cardio no edita la marca de pesas ni las comidas: se
+    // conservan las que ya existieran en la fecha de destino o en el registro
+    // que se está moviendo.
+    if (wasEditingDay && wasEditingDay !== date) {
+      copyWeightsCompletion(r, days[wasEditingDay]);
+      copyMealFields(r, days[wasEditingDay]);
+    }
     copyWeightsCompletion(r, days[date]);
+    copyMealFields(r, days[date]);
     if (wasEditingDay) {
       // Actualiza la clave exacta (y la mueve si se cambió la fecha al editar).
       if (Storage.updateDay) {
@@ -4039,6 +4121,118 @@
     updateWorkoutDateUI();
     say('msg', t('savedDay').replace('{date}', fmtDate(date)));
   });
+
+  /* ---------- pestaña Comidas ---------- */
+  function mealValuesFromForm() {
+    var values = {};
+    MEAL_KEYS.forEach(function (key) {
+      var el = $(key);
+      var v = el ? String(el.value || '').trim() : '';
+      if (v) values[key] = v;
+    });
+    return values;
+  }
+
+  function persistMealsForDate(date, values) {
+    var existed = !!days[date];
+    var record = existed ? Object.assign({}, days[date]) : { date: date };
+    MEAL_KEYS.forEach(function (key) {
+      if (values[key]) record[key] = values[key];
+      else delete record[key];
+    });
+    // Guardar solo comidas no crea un día entrenado. Si ya no queda ningún
+    // dato (ni comidas ni cardio/pesas), se elimina el registro vacío.
+    if (!hasMealContent(record) && (!existed || !hasNonMealDayContent(date, record))) {
+      if (Storage.deleteDay) Storage.deleteDay(days, date);
+      else { delete days[date]; save(LS_DAYS, days); }
+      return null;
+    }
+    if (Storage.saveDay) return Storage.saveDay(days, date, record);
+    days[date] = record;
+    save(LS_DAYS, days);
+    return record;
+  }
+
+  function mealsSummaryItemsHtml(record) {
+    return filledMealKeys(record).map(function (key) {
+      return '<div class="meals-summary-item"><b>' + esc(t(key)) + '</b><span>' +
+        esc(String(record[key]).trim()) + '</span></div>';
+    }).join('');
+  }
+
+  function renderMealsSummary(date) {
+    var box = $('mealsDaySummary');
+    if (!box) return;
+    var record = days[date];
+    if (!record || !hasMealContent(record)) {
+      box.innerHTML = '<p class="empty">' + esc(t('mealsEmptyDay')) + '</p>';
+      return;
+    }
+    box.innerHTML = '<div class="meals-summary-card">' +
+      '<div class="meals-summary-head">' +
+        '<b>' + esc(fmtDate(date)) + '</b>' +
+        '<span class="tag ' + (isTrainedDate(date) ? 'yes' : 'no') + '">' +
+          esc(isTrainedDate(date) ? t('statusWorked') : t('statusRest')) +
+        '</span>' +
+      '</div>' +
+      '<div class="meals-summary-items">' + mealsSummaryItemsHtml(record) + '</div>' +
+    '</div>';
+  }
+
+  function renderMealsHistory() {
+    var box = $('mealsHist');
+    if (!box) return;
+    var keys = Object.keys(days).filter(function (k) {
+      return days[k] && hasMealContent(days[k]);
+    }).sort().reverse();
+    if (!keys.length) {
+      box.innerHTML = '<p class="empty">' + esc(t('mealsHistEmpty')) + '</p>';
+      return;
+    }
+    box.innerHTML = keys.map(function (k) {
+      var record = days[k];
+      var trained = isTrainedDate(k);
+      var main = '<span class="hist-date">' + esc(fmtDate(k)) + '</span>' +
+        '<span class="tag ' + (trained ? 'yes' : 'no') + '">' +
+          esc(trained ? t('statusWorked') : t('statusRest')) +
+        '</span>';
+      return histCard(main, histDetail(compactMealHtml(record)), '');
+    }).join('');
+  }
+
+  function renderMeals() {
+    var date = currentDate();
+    renderMealsSummary(date);
+    renderMealsHistory();
+  }
+
+  function fillMealsForm(date) {
+    var record = days[date] || {};
+    if ($('mealsDate')) $('mealsDate').value = date;
+    MEAL_KEYS.forEach(function (key) {
+      if ($(key)) $(key).value = record[key] == null ? '' : record[key];
+    });
+    renderMealsSummary(date);
+    say('mealsMsg', '');
+  }
+
+  if ($('mealsForm')) {
+    $('mealsForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var date = currentDate();
+      if (!date) return;
+      persistMealsForDate(date, mealValuesFromForm());
+      render();
+      say('mealsMsg', t('mealsSaved').replace('{date}', fmtDate(date)));
+    });
+  }
+
+  if ($('btnResetMeals')) {
+    $('btnResetMeals').addEventListener('click', function () {
+      MEAL_KEYS.forEach(function (key) { if ($(key)) $(key).value = ''; });
+      say('mealsMsg', t('mealsCleared'));
+    });
+  }
 
   $('reset').addEventListener('click', function () { clearForm(); });
 
@@ -4209,6 +4403,7 @@
     } else {
       var groups = getExerciseLiftGroups(exObj);
       if ($('gtype')) $('gtype').value = groups[0] || 'casa';
+      updateLiftWeightHint();
       if ($('liftMuscleSelect')) $('liftMuscleSelect').value = getLiftMuscleFilter(exObj);
       renderLiftExerciseSelect({ exerciseKey: key, keepSelection: false });
       if ($('gex')) $('gex').value = '';
@@ -4620,6 +4815,42 @@
       tile(fmt(top, 1) + ' kg', t('maxWeight'));
   }
 
+  // Resumen del día seleccionado en Total. La fecha compartida permite revisar
+  // días pasados y ver cuántos bloques de comida se registraron ese día.
+  function renderTotalDaySummary() {
+    var box = $('totalDaySummary');
+    if (!box) return;
+    var date = currentDate();
+    var r = days[date];
+    var kinds = trainingKindsFor(date);
+    var trained = kinds.cardio || kinds.weights;
+    var liftList = liftsOnDate(date);
+    var mealKeys = filledMealKeys(r);
+    var parts = [];
+    var cardio = compactCardioSummary(r);
+    if (cardio) parts.push(cardio);
+    if (kinds.weights) {
+      var weightsText = t('tabWeights');
+      if (r && r.weightsRoutine) weightsText += ': ' + r.weightsRoutine;
+      else if (liftList.length) {
+        weightsText += ': ' + liftList.length + ' ' +
+          (liftList.length === 1 ? t('exerciseSingular') : t('exercisePlural'));
+      }
+      parts.push(weightsText);
+    }
+    box.innerHTML = '<div class="meals-summary-card total-day-card">' +
+      '<div class="meals-summary-head">' +
+        '<b>' + esc(fmtDateFull(date)) + '</b>' +
+        '<span class="tag ' + (trained ? 'yes' : 'no') + '">' +
+          esc(trained ? t('statusWorked') : t('statusRest')) +
+        '</span>' +
+      '</div>' +
+      '<p class="day-meals-count">' + esc(mealsCountLine(date)) + '</p>' +
+      (mealKeys.length ? '<p class="sub">' + mealKeys.map(function (key) { return esc(t(key)); }).join(' · ') + '</p>' : '') +
+      (parts.length ? '<p class="sub">' + esc(parts.join(' · ')) + '</p>' : '') +
+    '</div>';
+  }
+
   // Historial combinado de la pestaña Total: una fila-resumen por fecha con el
   // tipo de entrenamiento (Cardio, Pesas o Cardio + Pesas) y, debajo, las filas
   // individuales de pesas que conservan sus acciones de edición/borrado.
@@ -4659,9 +4890,14 @@
       var detailParts = [];
       if (summary) detailParts.push(summary);
       if (r && r.weightsRoutine && kinds.weights) detailParts.push(t('tabWeights') + ': ' + r.weightsRoutine);
-      var detail = histDetailText(detailParts.join(' · '), r ? compactMealHtml(r) : '');
-      var typeLabel = kindLabel || (liftList.length ? t('tabWeights') : t('tabCardio'));
-      var typeClass = kindCls || (liftList.length ? 'weights' : 'cardio');
+      var mealCountHtml = '<span class="hist-meals-count">' + esc(mealsCountLine(date)) + '</span>';
+      var mealContentHtml = r ? compactMealHtml(r) : '';
+      var mealsDetailHtml = mealCountHtml +
+        (mealContentHtml ? '<span class="hist-sep"> · </span>' + mealContentHtml : '');
+      var detail = histDetailText(detailParts.join(' · '), mealsDetailHtml);
+      var mealsOnly = !trained && !liftList.length && !!(r && hasMealContent(r));
+      var typeLabel = kindLabel || (liftList.length ? t('tabWeights') : (mealsOnly ? t('tabMeals') : t('tabCardio')));
+      var typeClass = kindCls || (liftList.length ? 'weights' : (mealsOnly ? 'meals' : 'cardio'));
       var main = '<span class="hist-date">' + esc(fmtDate(date)) + '</span>' +
         '<span class="tag ' + (trained ? 'yes' : 'no') + '">' + esc(trained ? t('statusWorked') : t('statusRest')) + '</span>' +
         '<span class="tag kind kind-' + typeClass + '">' + esc(typeLabel) + '</span>' +
@@ -4741,11 +4977,12 @@
         return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.ts || 0) - (b.ts || 0);
       });
       var last = matchLifts[0];
-      if (last.kg != null) $('gkg').value = last.kg;
+      if (last.kg != null) $('gkg').value = num(last.kg) > 0 ? last.kg : '';
       if (last.reps != null) $('greps').value = last.reps;
       if (last.series != null) $('gsets').value = last.series;
       // Si el ejercicio viene del menú, el equipo ya está elegido: no lo pisamos.
       if (!opts.keepEquipment && last.tipo && $('gtype')) $('gtype').value = normalizeLiftGroup(last.tipo);
+      updateLiftWeightHint();
       if (noteEl) {
         var hint = t('lastRecordHint')
           .replace('{sets}', last.series)
@@ -4806,6 +5043,13 @@
     wrap.hidden = sel.value !== CUSTOM_EXERCISE_VALUE;
   }
 
+  // El peso vacío solo es válido con la opción explícita "Peso corporal".
+  function updateLiftWeightHint() {
+    var hint = $('liftWeightHint');
+    if (!hint) return;
+    hint.hidden = !($('gtype') && $('gtype').value === 'peso_corporal');
+  }
+
   // Sugerencias del campo libre: solo aparece cuando se elige "+ Otro ejercicio".
   function fillExList() {
     var list = $('gexlist');
@@ -4823,6 +5067,7 @@
     $('gtype').addEventListener('change', function () {
       renderLiftExerciseSelect({ keepSelection: false });
       fillExList();
+      updateLiftWeightHint();
     });
   }
   if ($('liftMuscleSelect')) {
@@ -4861,10 +5106,27 @@
       say('gmsg', t('missingFields'), true);
       return;
     }
-    var date = currentDate(), series = num($('gsets').value), reps = num($('greps').value), kg = num($('gkg').value);
+    var date = currentDate(), series = num($('gsets').value), reps = num($('greps').value);
     syncDateMirrors(date);
     if (!date || !ex) { say('gmsg', t('missingFields'), true); return; }
     if (series < 1 || reps < 1) { say('gmsg', t('missingSetsReps'), true); return; }
+    // El peso numérico debe ser mayor a 0. Solo "Peso corporal" permite dejarlo
+    // vacío (sin lastre externo); un 0 explícito también queda bloqueado.
+    var kgRaw = $('gkg') ? String($('gkg').value).trim() : '';
+    var bodyweight = $('gtype') && $('gtype').value === 'peso_corporal';
+    var kg = parseFloat(kgRaw);
+    if (kgRaw === '') {
+      if (!bodyweight) {
+        say('gmsg', t('weightMustBePositive'), true);
+        if ($('gkg')) $('gkg').focus();
+        return;
+      }
+      kg = 0;
+    } else if (!isFinite(kg) || kg <= 0) {
+      say('gmsg', t('weightMustBePositive'), true);
+      if ($('gkg')) $('gkg').focus();
+      return;
+    }
     var payload = {
       tipo: $('gtype').value,
       ejercicio: ex,
@@ -5631,11 +5893,13 @@
     renderComparison();
     renderMeasures();
     renderDays();
+    renderMeals();
     renderCardioConfigPanel();
     renderSuggestedCardio();
     renderCardioActivitySelect();
     renderTemplates();
     renderConfigPanel();
+    updateLiftWeightHint();
     renderTodayRoutine();
     renderRoutine();
     renderLifts();
@@ -6053,7 +6317,7 @@
   window.addEventListener('focus', syncTimerOnResume);
 
   /* ---------- pestañas ---------- */
-  var TABS = ['cardio', 'pesas', 'total', 'plan'];
+  var TABS = ['cardio', 'pesas', 'comidas', 'plan', 'total'];
   function showTab(name) {
     if (name === 'caminata') name = 'cardio';
     if (TABS.indexOf(name) < 0) name = 'cardio';
@@ -6068,7 +6332,9 @@
         p.hidden = !on;
       }
     });
+    if (name === 'comidas') renderMeals();
     if (name === 'total') {
+      renderTotalDaySummary();
       if (window.PulseFitCharts && window.PulseFitCharts.refresh) {
         window.PulseFitCharts.refresh();
       } else if (window.PulseFitCharts && window.PulseFitCharts.render) {
@@ -6305,6 +6571,7 @@
   renderLiftExerciseSelect({ keepSelection: false });
   showTab(location.hash.replace('#', ''));
   clearForm();
+  fillMealsForm(currentDate());
 
   var initLang = detectLang();
   $('langSelect').addEventListener('change', function (e) { applyLang(e.target.value); });

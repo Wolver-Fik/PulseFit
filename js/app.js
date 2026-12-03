@@ -27,6 +27,7 @@
     { key: 'deadlift', es: 'Peso muerto', en: 'Deadlift', pt: 'Levantamento terra', fr: 'Soulevé de terre', it: 'Stacco da terra', de: 'Kreuzheben', ru: 'Становая тяга', ja: 'デッドリフト', muscle: 'espalda', pattern: 'bisagra', equipment: ['barra'], tipo: 'barra' },
     { key: 'barbell_row', es: 'Remo con barra', en: 'Barbell row', pt: 'Remada com barra', fr: 'Rowing barre', it: 'Rematore con bilanciere', de: 'Langhantelrudern', ru: 'Тяга штанги в наклоне', ja: 'バーベルベントオーバーロウ', muscle: 'espalda', pattern: 'tiron_h', equipment: ['barra'], tipo: 'barra' },
     { key: 'db_row', es: 'Remo con mancuerna', en: 'Dumbbell row', pt: 'Remada com haltere', fr: 'Rowing avec haltère', it: 'Rematore con manubrio', de: 'Einarmiges Kurzhantelrudern', ru: 'Тяга гантели в наклоне', ja: 'ワンハンドダンベルロウ', muscle: 'espalda', pattern: 'tiron_h', equipment: ['mancuernas'], tipo: 'mancuernas', perSide: true },
+    { key: 'inverted_row', es: 'Remo invertido (barra o TRX)', en: 'Inverted row', pt: 'Remada invertida', fr: 'Rowing inversé', it: 'Rematore inverso', de: 'Invertiertes Rudern', ru: 'Тяга в наклоне (инвертированная)', ja: 'インバーテッドロウ', muscle: 'espalda', pattern: 'tiron_h', equipment: ['barra_dominadas'], tipo: 'peso_corporal' },
     { key: 'lat_pulldown', es: 'Jalón al pecho', en: 'Lat pulldown', pt: 'Puxada alta', fr: 'Tirage poitrine', it: 'Lat machine avanti', de: 'Latzug zur Brust', ru: 'Тяга верхнего блока к груди', ja: 'ラットプルダウン', muscle: 'espalda', pattern: 'tiron_v', equipment: ['maquina_jalon_remo'], tipo: 'maquina' },
     { key: 'close_lat_pulldown', es: 'Jalón al pecho agarre cerrado', en: 'Close-grip lat pulldown', pt: 'Puxada alta pegada fechada', fr: 'Tirage poitrine prise serrée', it: 'Lat machine presa stretta', de: 'Latzug im engen Griff', ru: 'Тяга верхнего блока узким хватом', ja: 'ナローグラットプルダウン', muscle: 'espalda', pattern: 'tiron_v', equipment: ['maquina_jalon_remo'], tipo: 'maquina' },
     { key: 'row_mach', es: 'Remo en máquina multifuncional', en: 'Machine row', pt: 'Remada na máquina multifuncional', fr: 'Rowing sur machine', it: 'Rematore alla macchina', de: 'Rudern an der Maschine', ru: 'Тяга в тренажере (гребля)', ja: 'シーテッドローマシン', muscle: 'espalda', pattern: 'tiron_h', equipment: ['maquina_jalon_remo'], tipo: 'maquina' },
@@ -216,35 +217,40 @@
     full_body: [0, 2, 4]
   };
 
+  // Catálogo de ejercicios por división y sesión. Cada slot mantiene varias
+  // variantes (barra, mancuernas, máquina, poleas o peso corporal) para que el
+  // objetivo y el equipamiento disponible cambien la selección real, no solo
+  // las series y repeticiones. "current" es la rutina en casa: usa mancuernas,
+  // banco, barra de dominadas y peso corporal, sin barra olímpica ni máquinas.
   var SPLIT_CANDIDATES = {
     current: {
       5: [
-        ['bench_press', 'db_bench_press', 'chest_press_mach', 'push_ups'],
-        ['chest_press_mach', 'db_flyes', 'pec_deck', 'cable_chest_fly', 'dips'],
-        ['db_shoulder_press', 'military_press', 'shoulder_press_mach', 'pike_push_ups'],
-        ['db_lateral_raise', 'cable_face_pull'],
-        ['triceps_cable', 'db_triceps_ext', 'bench_dips', 'dips']
+        ['db_bench_press', 'push_ups', 'db_incline_press', 'dips'],
+        ['db_incline_press', 'db_flyes', 'push_ups', 'db_bench_press'],
+        ['db_shoulder_press', 'db_military_press', 'pike_push_ups', 'dips'],
+        ['db_lateral_raise', 'db_rear_delt', 'pike_push_ups'],
+        ['db_triceps_ext', 'db_triceps_copa', 'bench_dips', 'dips']
       ],
       0: [
-        ['deadlift', 'romanian_deadlift', 'barbell_squat', 'glute_bridge'],
-        ['lat_pulldown', 'pull_ups', 'close_lat_pulldown', 'chin_ups'],
-        ['db_row', 'barbell_row', 'row_mach', 'seated_cable_row'],
-        ['db_curl', 'barbell_curl', 'biceps_cable', 'db_hammer_curl'],
-        ['db_shrugs', 'cable_face_pull', 'db_rear_delt']
+        ['romanian_deadlift', 'glute_bridge', 'bulgarian_split_squat', 'bodyweight_squat'],
+        ['pull_ups', 'chin_ups', 'db_row', 'db_shrugs'],
+        ['db_row', 'db_shrugs', 'pull_ups', 'chin_ups', 'inverted_row'],
+        ['db_curl', 'db_hammer_curl', 'db_triceps_ext'],
+        ['db_shrugs', 'db_rear_delt', 'plank']
       ],
       2: [
-        ['db_bench_press', 'bench_press', 'chest_press_mach', 'push_ups'],
-        ['shoulder_press_mach', 'military_press', 'db_shoulder_press', 'pike_push_ups'],
-        ['db_flyes', 'pec_deck', 'cable_chest_fly', 'dips'],
-        ['db_lateral_raise', 'cable_face_pull'],
-        ['db_triceps_ext', 'triceps_cable', 'bench_dips', 'dips']
+        ['db_incline_press', 'db_bench_press', 'push_ups', 'dips'],
+        ['db_shoulder_press', 'db_military_press', 'pike_push_ups'],
+        ['db_flyes', 'push_ups', 'dips', 'db_bench_press'],
+        ['db_lateral_raise', 'db_rear_delt', 'pike_push_ups'],
+        ['db_triceps_copa', 'db_triceps_ext', 'bench_dips', 'dips']
       ],
       4: [
-        ['barbell_row', 'db_row', 'row_mach', 'seated_cable_row'],
-        ['row_mach', 'seated_cable_row', 'db_row', 'pull_ups'],
-        ['close_lat_pulldown', 'lat_pulldown', 'chin_ups', 'pull_ups'],
-        ['barbell_curl', 'db_curl', 'biceps_cable', 'db_hammer_curl'],
-        ['db_rear_delt', 'cable_face_pull', 'db_shrugs']
+        ['db_row', 'inverted_row', 'db_shrugs', 'pull_ups', 'chin_ups'],
+        ['chin_ups', 'pull_ups', 'db_row'],
+        ['db_hammer_curl', 'db_curl', 'db_triceps_copa'],
+        ['db_rear_delt', 'db_shrugs', 'db_lateral_raise'],
+        ['plank', 'hanging_leg_raise', 'bench_dips']
       ]
     },
     ppl: {
@@ -252,28 +258,28 @@
         ['bench_press', 'db_bench_press', 'chest_press_mach', 'push_ups'],
         ['db_incline_press', 'military_press', 'shoulder_press_mach', 'dips'],
         ['db_flyes', 'pec_deck', 'cable_chest_fly'],
-        ['db_lateral_raise', 'cable_face_pull'],
+        ['db_lateral_raise', 'cable_face_pull', 'db_rear_delt'],
         ['triceps_cable', 'db_triceps_ext', 'bench_dips']
       ],
       1: [
         ['lat_pulldown', 'pull_ups', 'close_lat_pulldown', 'chin_ups'],
-        ['barbell_row', 'db_row', 'row_mach', 'seated_cable_row'],
+        ['barbell_row', 'db_row', 'row_mach', 'seated_cable_row', 'inverted_row'],
         ['db_rear_delt', 'cable_face_pull', 'db_shrugs'],
         ['barbell_curl', 'db_curl', 'biceps_cable'],
-        ['db_hammer_curl', 'chin_ups']
+        ['db_hammer_curl', 'db_curl', 'biceps_cable', 'plank']
       ],
       2: [
         ['barbell_squat', 'leg_press', 'db_goblet_squat', 'bodyweight_squat'],
         ['romanian_deadlift', 'leg_curl', 'deadlift', 'glute_bridge'],
-        ['leg_extension', 'db_lunges', 'bodyweight_squat'],
-        ['calf_raises'],
+        ['leg_extension', 'db_lunges', 'bulgarian_split_squat', 'bodyweight_squat'],
+        ['calf_raises', 'machine_calf_raise'],
         ['plank', 'hanging_leg_raise', 'cable_crunch']
       ],
       4: [
         ['db_shoulder_press', 'military_press', 'shoulder_press_mach', 'pike_push_ups'],
         ['db_bench_press', 'bench_press', 'chest_press_mach', 'push_ups'],
-        ['dips', 'db_flyes', 'pec_deck', 'cable_chest_fly'],
-        ['db_lateral_raise', 'cable_face_pull'],
+        ['dips', 'db_incline_press', 'db_flyes', 'pec_deck', 'cable_chest_fly'],
+        ['db_lateral_raise', 'cable_face_pull', 'db_rear_delt'],
         ['db_triceps_ext', 'triceps_cable', 'bench_dips']
       ],
       5: [
@@ -281,65 +287,104 @@
         ['pull_ups', 'lat_pulldown', 'close_lat_pulldown', 'chin_ups'],
         ['db_row', 'barbell_row', 'row_mach', 'seated_cable_row'],
         ['db_curl', 'barbell_curl', 'biceps_cable'],
-        ['calf_raises', 'hanging_leg_raise', 'plank']
+        ['romanian_deadlift', 'leg_curl', 'glute_bridge'],
+        ['calf_raises', 'machine_calf_raise', 'hanging_leg_raise', 'plank']
       ]
     },
     upper_lower: {
       0: [
         ['bench_press', 'db_bench_press', 'chest_press_mach', 'push_ups'],
-        ['barbell_row', 'db_row', 'row_mach', 'seated_cable_row'],
+        ['barbell_row', 'db_row', 'row_mach', 'seated_cable_row', 'inverted_row'],
         ['db_shoulder_press', 'military_press', 'shoulder_press_mach', 'pike_push_ups'],
-        ['lat_pulldown', 'pull_ups', 'close_lat_pulldown'],
-        ['triceps_cable', 'db_triceps_ext', 'bench_dips'],
-        ['db_curl', 'barbell_curl', 'biceps_cable']
+        ['lat_pulldown', 'pull_ups', 'close_lat_pulldown', 'chin_ups'],
+        ['triceps_cable', 'db_triceps_ext', 'bench_dips', 'dips'],
+        ['db_curl', 'barbell_curl', 'db_hammer_curl', 'biceps_cable']
       ],
       1: [
         ['barbell_squat', 'leg_press', 'db_goblet_squat', 'bodyweight_squat'],
         ['romanian_deadlift', 'leg_curl', 'deadlift', 'glute_bridge'],
-        ['leg_extension', 'db_lunges'],
-        ['calf_raises'],
+        ['leg_extension', 'db_lunges', 'bulgarian_split_squat', 'bodyweight_squat'],
+        ['calf_raises', 'machine_calf_raise'],
         ['plank', 'hanging_leg_raise', 'cable_crunch']
       ],
       3: [
         ['db_incline_press', 'bench_press', 'chest_press_mach', 'push_ups'],
         ['pull_ups', 'lat_pulldown', 'close_lat_pulldown', 'chin_ups'],
-        ['db_lateral_raise', 'cable_face_pull', 'military_press'],
-        ['row_mach', 'seated_cable_row', 'db_row', 'barbell_row'],
-        ['barbell_curl', 'db_hammer_curl', 'biceps_cable'],
-        ['db_triceps_ext', 'triceps_cable', 'dips']
+        ['db_lateral_raise', 'military_press', 'cable_face_pull', 'db_rear_delt'],
+        ['row_mach', 'seated_cable_row', 'db_row', 'barbell_row', 'inverted_row'],
+        ['db_hammer_curl', 'barbell_curl', 'biceps_cable', 'db_curl'],
+        ['db_triceps_ext', 'triceps_cable', 'dips', 'bench_dips']
       ],
       4: [
         ['deadlift', 'romanian_deadlift', 'leg_curl', 'glute_bridge'],
-        ['leg_press', 'barbell_squat', 'db_goblet_squat', 'bodyweight_squat'],
-        ['db_lunges', 'leg_extension'],
-        ['calf_raises'],
+        ['barbell_hip_thrust', 'leg_press', 'barbell_squat', 'db_goblet_squat'],
+        ['db_lunges', 'bulgarian_split_squat', 'leg_extension', 'bodyweight_squat'],
+        ['machine_calf_raise', 'calf_raises'],
         ['hanging_leg_raise', 'plank', 'cable_crunch']
       ]
     },
     full_body: {
       0: [
-        ['barbell_squat', 'leg_press', 'db_goblet_squat', 'bodyweight_squat'],
+        ['barbell_squat', 'db_goblet_squat', 'leg_press', 'bodyweight_squat'],
         ['bench_press', 'db_bench_press', 'chest_press_mach', 'push_ups'],
-        ['barbell_row', 'db_row', 'row_mach', 'seated_cable_row'],
-        ['db_shoulder_press', 'military_press', 'db_lateral_raise', 'pike_push_ups'],
-        ['plank', 'hanging_leg_raise']
+        ['barbell_row', 'db_row', 'row_mach', 'seated_cable_row', 'inverted_row'],
+        ['military_press', 'db_shoulder_press', 'db_military_press', 'shoulder_press_mach', 'pike_push_ups', 'db_lateral_raise'],
+        ['barbell_curl', 'db_curl', 'db_hammer_curl', 'biceps_cable']
       ],
       2: [
-        ['deadlift', 'romanian_deadlift', 'leg_curl', 'glute_bridge'],
+        ['romanian_deadlift', 'deadlift', 'leg_curl', 'glute_bridge'],
+        ['db_incline_press', 'bench_press', 'db_bench_press', 'push_ups'],
         ['lat_pulldown', 'pull_ups', 'close_lat_pulldown', 'chin_ups'],
-        ['db_incline_press', 'shoulder_press_mach', 'dips', 'push_ups'],
-        ['db_lunges', 'leg_extension', 'calf_raises'],
-        ['db_curl', 'triceps_cable', 'db_triceps_ext']
+        ['db_lateral_raise', 'cable_face_pull', 'db_rear_delt'],
+        ['db_triceps_ext', 'triceps_cable', 'bench_dips', 'dips']
       ],
       4: [
-        ['leg_press', 'barbell_squat', 'db_goblet_squat', 'bodyweight_squat'],
-        ['chest_press_mach', 'db_bench_press', 'bench_press', 'push_ups'],
-        ['row_mach', 'seated_cable_row', 'db_row', 'barbell_row'],
-        ['db_lateral_raise', 'cable_face_pull'],
-        ['hanging_leg_raise', 'cable_crunch', 'plank']
+        ['leg_press', 'barbell_squat', 'bodyweight_squat', 'bulgarian_split_squat'],
+        ['dips', 'db_bench_press', 'bench_press', 'push_ups'],
+        ['seated_cable_row', 'db_row', 'row_mach', 'barbell_row', 'inverted_row'],
+        ['db_lunges', 'bulgarian_split_squat', 'leg_extension', 'bodyweight_squat'],
+        ['cable_face_pull', 'db_rear_delt', 'db_shrugs']
       ]
     }
   };
+
+  // El objetivo no solo cambia series/repeticiones: también prioriza variantes.
+  // Fuerza busca básicos con barra; hipertrofia prefiere mancuernas/máquinas y
+  // aislamiento; metabólico/definición prioriza peso corporal y multiarticulares
+  // dinámicos; tonificación combina peso corporal, mancuernas y máquinas con
+  // más trabajo de aislamiento.
+  var GOAL_SELECTION_PROFILES = {
+    strength: { equipment: { barra: 6, mancuernas: 4, peso_corporal: 3, maquina: 1, poleas: 0 }, compound: 3, isolation: 0, dynamic: 0 },
+    hypertrophy: { equipment: { mancuernas: 6, maquina: 4, poleas: 4, barra: 3, peso_corporal: 1 }, compound: 1, isolation: 1, dynamic: 0 },
+    toning: { equipment: { peso_corporal: 6, mancuernas: 5, maquina: 4, poleas: 1, barra: 0 }, compound: 0, isolation: 2, dynamic: 0 },
+    weight_loss: { equipment: { peso_corporal: 6, mancuernas: 4, poleas: 2, barra: 2, maquina: 0 }, compound: 2, isolation: 0, dynamic: 3 }
+  };
+  var COMPOUND_PATTERNS = { sentadilla: true, bisagra: true, empuje_h: true, empuje_v: true, tiron_h: true, tiron_v: true };
+  var DYNAMIC_PATTERNS = { sentadilla: true, bisagra: true, empuje_h: true, tiron_h: true };
+
+  function getGoalExerciseScore(key, goalKey) {
+    var item = EX_NAME_MAP[key];
+    if (!item) return 0;
+    var profile = GOAL_SELECTION_PROFILES[goalKey] || GOAL_SELECTION_PROFILES.hypertrophy;
+    var score = profile.equipment[item.tipo] != null ? profile.equipment[item.tipo] : 0;
+    if (COMPOUND_PATTERNS[item.pattern]) score += profile.compound;
+    else if (item.pattern === 'aislamiento') score += profile.isolation;
+    if (profile.dynamic && DYNAMIC_PATTERNS[item.pattern]) score += profile.dynamic;
+    if (profile.dynamic && item.pattern === 'core') score += 1;
+    if (goalKey === 'strength' && item.tipo === 'peso_corporal' &&
+        (item.pattern === 'tiron_v' || item.pattern === 'empuje_v')) {
+      score += 2;
+    }
+    return score;
+  }
+
+  function orderExerciseCandidates(slot, goalKey) {
+    return slot.map(function (key, index) {
+      return { key: key, index: index, score: getGoalExerciseScore(key, goalKey) };
+    }).sort(function (a, b) {
+      return (b.score - a.score) || (a.index - b.index);
+    }).map(function (entry) { return entry.key; });
+  }
 
   var ROUTINE_DEF = {
     5: [
@@ -387,6 +432,9 @@
   var days = {}, lifts = {}, weeklyPlan = null, measures = {}, measureUnit = 'kg';
   var templates = [];
   var calMonth = null, selectedCalDate = null, measureMetric = 'weight', cardioActivityManual = false;
+  // Estado de las tarjetas sugeridas: en días "Sin pesas"/"Sin cardio" o de
+  // descanso la rutina queda oculta hasta que el usuario pide verla.
+  var planCardExpanded = { date: '', weights: false, cardio: false };
 
   // Opciones del configurador, separadas en dos subgrupos visuales. Se eliminaron
   // las opciones duplicadas de ciclismo y caminata/correr, ya cubiertas por
@@ -1176,8 +1224,9 @@
 
     candidates.forEach(function (slot) {
       var picked = null;
-      for (var i = 0; i < slot.length; i++) {
-        var k = slot[i];
+      var ordered = orderExerciseCandidates(slot, goalKey);
+      for (var i = 0; i < ordered.length; i++) {
+        var k = ordered[i];
         if (!chosen[k] && isExerciseAvailable(k, activeEquip)) {
           picked = k;
           break;
@@ -1237,7 +1286,10 @@
   function dow(d) { return (d.getDay() + 6) % 7; } // lunes = 0
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
-  function tile(v, label) { return '<div class="stat"><b>' + v + '</b><span>' + label + '</span></div>'; }
+  function tile(v, label, note) {
+    return '<div class="stat"><b>' + v + '</b><span>' + label + '</span>' +
+      (note ? '<em class="stat-note">' + esc(note) + '</em>' : '') + '</div>';
+  }
   function say(id, t, err) { var m = $(id); if (m) { m.textContent = t || ''; m.className = 'msg' + (err ? ' err' : ''); } }
   function did(s) { return !!(days[s] && days[s].exercised); }
 
@@ -1309,6 +1361,76 @@
       if (date && isTrainedDate(date)) set[date] = true;
     });
     return Object.keys(set).sort();
+  }
+
+  // Un día programado como descanso (sin pesas y sin cardio) mantiene la
+  // racha mientras sea uno de los primeros 3 descansos de su semana calendario
+  // (lunes a domingo). El cuarto descanso ya no hace de puente y la corta.
+  function planRestOnDate(dateIso) {
+    var entry = resolvePlanEntry(dateIso);
+    return !!(entry && entry.mode === 'rest');
+  }
+
+  function restDayBridgesStreak(dateIso, cache) {
+    var base = parse(dateIso);
+    var weekStart = iso(addDays(base, -dow(base)));
+    if (cache && cache[weekStart]) return (cache[weekStart][dateIso] || 0) <= 3;
+    var ordinals = {};
+    var count = 0;
+    var monday = parse(weekStart);
+    for (var i = 0; i < 7; i++) {
+      var d = iso(addDays(monday, i));
+      if (planRestOnDate(d)) ordinals[d] = ++count;
+    }
+    if (cache) cache[weekStart] = ordinals;
+    return (ordinals[dateIso] || 0) <= 3;
+  }
+
+  function computeStreakStats() {
+    var trainedDates = collectTrainedDates();
+    var ts = todayIso();
+    if (!trainedDates.length) return { current: 0, best: 0 };
+
+    var earliest = trainedDates[0];
+    var cache = {};
+    var current = 0;
+    var cursor = today();
+    // Si hoy toca entrenar y todavía no se completó, la racha se evalúa desde
+    // ayer: el día en curso aún no cuenta como entrenamiento perdido.
+    if (!isTrainedDate(ts) && !planRestOnDate(ts)) cursor = addDays(cursor, -1);
+
+    for (var guard = 0; guard < 7300; guard++) {
+      var cs = iso(cursor);
+      if (cs < earliest) break;
+      if (isTrainedDate(cs)) {
+        current++;
+      } else if (planRestOnDate(cs)) {
+        if (!restDayBridgesStreak(cs, cache)) break;
+      } else {
+        break;
+      }
+      if (cs <= earliest) break;
+      cursor = addDays(cursor, -1);
+    }
+
+    var best = 0, run = 0;
+    var d = parse(earliest);
+    for (var g = 0; g < 7300; g++) {
+      var ds = iso(d);
+      if (ds > ts) break;
+      if (isTrainedDate(ds)) {
+        run++;
+        if (run > best) best = run;
+      } else if (planRestOnDate(ds)) {
+        if (!restDayBridgesStreak(ds, cache)) run = 0;
+      } else if (ds !== ts) {
+        // Día programado para entrenar que no se completó ni era descanso.
+        run = 0;
+      }
+      d = addDays(d, 1);
+    }
+
+    return { current: current, best: best };
   }
 
   // El formulario de cardio guarda el registro completo del día. Estos campos
@@ -1993,6 +2115,7 @@
     renderTodayPlan();
     renderWeekStrip();
     renderTodayRoutine();
+    renderLiftExerciseSelect({ keepSelection: true });
     renderSuggestedCardio();
     renderCardioActivitySelect();
   }
@@ -2857,9 +2980,15 @@
   }
 
   function planCardioValueOf(raw) {
-    if (!raw || !raw.cardio || raw.cardio === 'auto') return 'auto';
-    if (raw.cardio === 'none') return 'none';
-    var opt = findCardioPlanOption(raw.cardio);
+    if (!raw) return 'auto';
+    // Misma derivación que buildPlanEntry: un día de descanso o una rutina
+    // sin cardio explícito no debe convertirse en cardio automático.
+    var value = (typeof raw.cardio === 'string' && raw.cardio) ? raw.cardio :
+      (raw.mode === 'rest' ? 'none' :
+        (raw.mode === 'routine' && raw.cardio !== true ? 'none' : 'auto'));
+    if (value === 'auto') return 'auto';
+    if (value === 'none') return 'none';
+    var opt = findCardioPlanOption(value);
     return opt ? opt.value : 'auto';
   }
 
@@ -2897,45 +3026,131 @@
     return removed;
   }
 
-  function planEntryLinkedToSplit(raw, split) {
-    if (!raw || !split) return false;
-    var value = String(raw.weights || '');
-    if (value === 'split:' + split) return true;
-    var match = /^routine:([^:]+):(\d+)$/.exec(value);
-    return !!(match && match[1] === split);
+  // Días recomendados para cada objetivo de cardio. Se combinan con la
+  // división de pesas activa: cuando ambos coinciden el día queda como
+  // "Pesas + Cardio" y los días sin ninguna sesión se marcan como descanso.
+  var SYNCED_CARDIO_WEEKDAYS = {
+    fat_loss: [0, 2, 4, 5],
+    endurance: [1, 3, 5],
+    hiit: [0, 3, 5],
+    health_steps: [0, 1, 2, 3, 4, 5]
+  };
+
+  // La rutina en casa se reparte en cuatro días (lunes, martes, jueves y
+  // viernes) con sus bloques A/B de empuje y tirón. El resto de divisiones ya
+  // tiene sus días definidos en SPLIT_DAYS.
+  var SYNCED_SPLIT_WEEKDAYS = {
+    current: [
+      { day: 0, session: 5 },
+      { day: 1, session: 0 },
+      { day: 3, session: 2 },
+      { day: 4, session: 4 }
+    ]
+  };
+
+  function splitSessionSchedule(splitKey) {
+    var fixed = SYNCED_SPLIT_WEEKDAYS[splitKey];
+    if (fixed) {
+      return fixed.map(function (item) {
+        return { day: item.day, session: item.session };
+      });
+    }
+    return (SPLIT_DAYS[splitKey] || []).slice().sort(function (a, b) {
+      return (+a) - (+b);
+    }).map(function (dayKey) {
+      return { day: +dayKey, session: +dayKey };
+    });
+  }
+
+  function makeSyncedPlanEntry(weightsVal, cardioVal) {
+    var w = (typeof weightsVal === 'string' && weightsVal) ? weightsVal : 'auto';
+    var c = (typeof cardioVal === 'string' && cardioVal) ? cardioVal : 'auto';
+    var mode = (w === 'none' && c === 'none') ? 'rest' :
+      (w === 'none' ? 'cardio' : (c === 'none' ? 'routine' :
+        (w !== 'auto' && c !== 'auto' ? 'combo' : 'routine')));
+    var entry = {
+      v: 2,
+      mode: mode,
+      name: (w !== 'auto' && w !== 'none') ? optionName(w) : '',
+      weights: w,
+      cardio: c
+    };
+    if (w.indexOf('template:') === 0) entry.templateId = w.slice(9);
+    return entry;
+  }
+
+  // Reconstruye la semana a partir de la rutina de pesas y del objetivo de
+  // cardio activos. Las sesiones recomendadas se asignan a sus días y el resto
+  // queda explícitamente como "Sin pesas" / "Sin cardio". Los días que el
+  // usuario ya había personalizado conservan su sesión o actividad; solo las
+  // áreas sincronizadas se reemplazan por la recomendación vigente.
+  function syncPlanFromActiveConfigs(options) {
+    options = options || {};
+    var split = SPLIT_DAYS[options.split] ? options.split : routineConfig.split;
+    var goal = CARDIO_GOALS[options.goal] ? options.goal : cardioConfig.goal;
+    var syncWeights = options.weights !== false;
+    var syncCardio = options.cardio !== false;
+    var cardioAvailable = cardioIsEnabled();
+    var weightsByDay = {}, cardioByDay = {};
+
+    splitSessionSchedule(split).forEach(function (item) {
+      weightsByDay[item.day] = 'routine:' + split + ':' + item.session;
+    });
+    (SYNCED_CARDIO_WEEKDAYS[goal] || SYNCED_CARDIO_WEEKDAYS.fat_loss).forEach(function (wd) {
+      cardioByDay[wd] = true;
+    });
+
+    var changed = false;
+    for (var wd = 0; wd < 7; wd++) {
+      var key = String(wd);
+      var raw = weeklyPlan.weekdays[key];
+      var currentEntry = buildPlanEntry(raw, wd, 'weekday');
+      var currentWeightsVal = planWeightsValueOf(raw, currentEntry);
+      var weightsVal;
+      if (syncWeights || !raw) {
+        weightsVal = weightsByDay[wd] || 'none';
+      } else if (currentWeightsVal === 'auto') {
+        // Un día con combinación manual conserva su sesión de pesas aunque
+        // no sea uno de los días recomendados por la división.
+        var comboPart = currentEntry.parts && currentEntry.parts.weights;
+        weightsVal = (comboPart && comboPart.optionValue) ? comboPart.optionValue : 'none';
+      } else {
+        weightsVal = currentWeightsVal;
+      }
+      var currentCardioVal = planCardioValueOf(raw);
+      var cardioVal;
+      if (syncCardio || !raw) {
+        cardioVal = (cardioAvailable && cardioByDay[wd]) ? 'goal:' + goal : 'none';
+      } else {
+        // "Auto" en un día ya configurado significa que el usuario quiere
+        // cardio ese día: se fija el objetivo activo en vez de borrarlo.
+        cardioVal = currentCardioVal === 'auto'
+          ? (cardioAvailable ? 'goal:' + goal : 'none')
+          : currentCardioVal;
+      }
+      var next = makeSyncedPlanEntry(weightsVal, cardioVal);
+      if (JSON.stringify(raw || null) !== JSON.stringify(next)) changed = true;
+      weeklyPlan.weekdays[key] = next;
+    }
+
+    // Un cambio de rutina u objetivo debe verse en toda la semana; los
+    // ajustes por fecha concreta se retiran para que no oculten el nuevo plan.
+    if (weeklyPlan.dates && Object.keys(weeklyPlan.dates).length) {
+      weeklyPlan.dates = {};
+      changed = true;
+    }
+    return changed;
   }
 
   function syncPlanForSplit(oldSplit, newSplit) {
-    if (!oldSplit || !newSplit || oldSplit === newSplit) return false;
-    var changed = false;
-    function syncScope(scope, isDates) {
-      Object.keys(scope || {}).forEach(function (key) {
-        var raw = scope[key];
-        if (!planEntryLinkedToSplit(raw, oldSplit)) return;
-        if (String(raw.weights || '') === 'split:' + oldSplit) {
-          if (raw.cardio && raw.cardio !== 'auto') {
-            raw.weights = 'auto';
-            raw.name = '';
-            delete raw.templateId;
-          } else {
-            delete scope[key];
-          }
-          changed = true;
-          return;
-        }
-        var wd = isDates ? weekdayOfDateKey(key) : Number(key);
-        if (wd < 0 || wd > 6) return;
-        var option = weightsOptionForWeekday(wd) || defaultComboWeightsPart(wd);
-        if (!option) return;
-        raw.weights = option.optionValue;
-        raw.name = option.name;
-        delete raw.templateId;
-        changed = true;
-      });
-    }
-    syncScope(weeklyPlan.weekdays, false);
-    syncScope(weeklyPlan.dates, true);
-    return changed;
+    if (!newSplit || !SPLIT_DAYS[newSplit] || oldSplit === newSplit) return false;
+    return syncPlanFromActiveConfigs({ split: newSplit, weights: true, cardio: false });
+  }
+
+  function syncPlanForCardio(oldGoal, newGoal) {
+    var goal = newGoal || cardioConfig.goal;
+    if (!CARDIO_GOALS[goal] || (oldGoal && goal === oldGoal)) return false;
+    return syncPlanFromActiveConfigs({ goal: goal, weights: false, cardio: true });
   }
 
   function savePlanPair(scope, key, weightsVal, cardioVal) {
@@ -2976,15 +3191,18 @@
   // Devuelve la sesión de pesas que corresponde a una fecha concreta. Se usa
   // tanto para el botón de rutina finalizada como para detectar automáticamente
   // cuándo se completaron todos los ejercicios planificados.
-  function getWeightsPlanForDate(dateIso) {
+  // `allowFallback` permite mostrar y finalizar la rutina disponible en días
+  // sin pesas cuando el usuario pulsa "Mostrar ejercicios de todas formas".
+  function getWeightsPlanForDate(dateIso, allowFallback) {
     var key = validIso(dateIso) ? dateIso : todayIso();
     var wd = dow(parse(key));
     var entry = resolvePlanEntry(key);
-    if (!entry || entry.mode === 'rest') return null;
+    if (!entry) return null;
+    if (entry.mode === 'rest' && !allowFallback) return null;
     var weightsPart = entry.parts && entry.parts.weights;
     // En un día "Solo Cardio" la pestaña Pesas sigue mostrando una rutina
     // disponible y permite finalizarla si el usuario decide entrenar fuerza.
-    if (!weightsPart && entry.mode === 'cardio') {
+    if (!weightsPart && (entry.mode === 'cardio' || (allowFallback && entry.mode === 'rest'))) {
       weightsPart = weightsOptionForWeekday(wd) || defaultComboWeightsPart(wd);
     }
     if (!weightsPart) return null;
@@ -3047,8 +3265,8 @@
     });
   }
 
-  function finishRoutineButtonHtml(dateIso) {
-    var plan = getWeightsPlanForDate(dateIso);
+  function finishRoutineButtonHtml(dateIso, planOverride) {
+    var plan = planOverride || getWeightsPlanForDate(dateIso);
     if (!plan || !plan.exercises.length) return '';
     var isToday = dateIso === todayIso();
     var done = weightsDoneOn(dateIso);
@@ -3376,6 +3594,59 @@
       '<span class="plan-banner-text">' + esc(message) + '</span>' +
       (target ? '<button type="button" class="btn-subtle plan-banner-go" onclick="window.PulseFit.showTab(\'' + target + '\')">' +
         esc(action) + '</button>' : '') +
+    '</div>';
+  }
+
+  // El usuario puede desplegar la rutina/sesiones sugeridas aunque el Plan
+  // semanal marque ese día como "Sin pesas", "Sin cardio" o descanso.
+  function planCardIsExpanded(dateIso, kind) {
+    if (planCardExpanded.date !== dateIso) {
+      planCardExpanded = { date: dateIso, weights: false, cardio: false };
+    }
+    return !!planCardExpanded[kind];
+  }
+
+  function toggleTodayPlanCard(kind) {
+    var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
+    planCardIsExpanded(activeDate, kind);
+    planCardExpanded[kind] = !planCardExpanded[kind];
+    if (kind === 'cardio') renderSuggestedCardio();
+    else renderTodayRoutine();
+  }
+
+  // Aviso limpio para los días en que el Plan semanal no asigna esa modalidad.
+  function planSkipNoticeHtml(kind, entry, expanded) {
+    var parts = (entry && entry.parts) || {};
+    var message = '';
+    if (entry && entry.mode === 'rest') {
+      message = t('todayIsRestDay');
+    } else if (kind === 'weights') {
+      message = (parts.cardio && parts.cardio.name)
+        ? t('todayNoWeightsCardio').replace('{cardio}', parts.cardio.name)
+        : t('todayNoWeights');
+    } else {
+      message = (parts.weights && parts.weights.name)
+        ? t('todayNoCardioWeights').replace('{weights}', parts.weights.name)
+        : t('todayNoCardio');
+    }
+    var actions = [];
+    if (kind === 'weights' && parts.cardio) {
+      actions.push('<button type="button" class="btn-subtle plan-skip-go" onclick="window.PulseFit.showTab(\'cardio\')">' +
+        esc(t('planBannerGoCardio')) + '</button>');
+    } else if (kind === 'cardio' && parts.weights) {
+      actions.push('<button type="button" class="btn-subtle plan-skip-go" onclick="window.PulseFit.showTab(\'pesas\')">' +
+        esc(t('planBannerGoWeights')) + '</button>');
+    }
+    var toggleLabel = kind === 'weights'
+      ? t(expanded ? 'hideExercises' : 'showExercisesAnyway')
+      : t(expanded ? 'hideCardioSessions' : 'showCardioSessionsAnyway');
+    actions.push('<button type="button" class="btn-subtle plan-skip-toggle"' +
+      ' onclick="window.PulseFit.toggleTodayPlanCard(\'' + kind + '\')"' +
+      ' aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
+      esc(toggleLabel) + '</button>');
+    return '<div class="plan-skip-box" role="status">' +
+      '<p class="plan-skip-title">' + esc(message) + '</p>' +
+      '<div class="plan-skip-actions">' + actions.join('') + '</div>' +
     '</div>';
   }
 
@@ -3773,7 +4044,9 @@
     var activeDate = (typeof currentDate === 'function') ? currentDate() : todayIso();
     var planEntry = resolvePlanEntry(activeDate);
     var plannedCardio = (planEntry && planEntry.parts && planEntry.parts.cardio) || null;
-    var banner = planModeBannerHtml('cardio');
+    var cardioScheduled = !!plannedCardio;
+    var cardioExpanded = planCardIsExpanded(activeDate, 'cardio');
+    var banner = cardioScheduled ? planModeBannerHtml('cardio') : '';
     var goalKey = (plannedCardio && plannedCardio.goal && CARDIO_GOALS[plannedCardio.goal]) ? plannedCardio.goal : cardioConfig.goal;
     var goalDef = CARDIO_GOALS[goalKey] || CARDIO_GOALS.fat_loss;
     var plannedAct = (plannedCardio && plannedCardio.activity) || '';
@@ -3787,6 +4060,13 @@
       targetBadge.textContent = targetText || (goalDef.targetDuration + ' · ' + getIntensityLabel(goalDef.targetIntensity));
     }
 
+    // En días "Sin cardio" o de descanso las sesiones sugeridas quedan ocultas
+    // hasta que el usuario pida verlas, para no confundirlo con el plan.
+    if (!cardioScheduled && !cardioExpanded) {
+      body.innerHTML = planSkipNoticeHtml('cardio', planEntry, false);
+      return;
+    }
+
     var goalDesc = t(goalDef.descKey);
     var descHtml = '<div class="today-rest-box" style="margin-top:10px"><p style="margin:0;font-size:13px;color:var(--fg)">' + esc(goalDesc) + '</p></div>';
 
@@ -3795,8 +4075,10 @@
       equipList = [plannedAct].concat(equipList.filter(function (id) { return id !== plannedAct; }));
     }
 
+    var skipNotice = cardioScheduled ? '' : planSkipNoticeHtml('cardio', planEntry, true);
+
     if (!equipList.length) {
-      body.innerHTML = banner + descHtml + '<p class="msg" style="margin:12px 0 4px">' + esc(t('noCardioEquipAvailable')) + '</p>';
+      body.innerHTML = skipNotice + banner + descHtml + '<p class="msg" style="margin:12px 0 4px">' + esc(t('noCardioEquipAvailable')) + '</p>';
       return;
     }
 
@@ -3817,7 +4099,7 @@
       '</div>';
     }).join('');
 
-    body.innerHTML = banner + descHtml + '<div class="today-ex-list">' + rowsHtml + '</div>';
+    body.innerHTML = skipNotice + banner + descHtml + '<div class="today-ex-list">' + rowsHtml + '</div>';
   }
 
   function renderCardioActivitySelect() {
@@ -3894,7 +4176,7 @@
   }
 
   function renderDays() {
-    var tDay = today(), ts = iso(tDay), i, s;
+    var ts = iso(today()), i, s;
     var activeDate = (typeof currentDate === 'function') ? currentDate() : ts;
     var activeDay = parse(activeDate);
     var keys = Object.keys(days).sort().filter(function (k) { return hasCardioDayContent(days[k]); });
@@ -3903,24 +4185,12 @@
     // sesiones ya registradas (relleno + ✓), sin ocultar datos.
     renderWeekStrip();
 
-    // racha: cuenta cardio, pesas finalizadas o ambas; los días de descanso planificados no la rompen.
+    // Racha: cuenta cardio, pesas finalizadas o ambas. Los días de descanso
+    // programados mantienen la racha mientras la semana no supere 3 descansos.
     var trainedDates = collectTrainedDates();
-    var earliestTrained = trainedDates.length ? trainedDates[0] : '';
-    var streak = 0;
-    if (earliestTrained) {
-      var c = isTrainedDate(ts) ? tDay : addDays(tDay, -1);
-      for (var guard = 0; guard < 3650; guard++) {
-        var cs = iso(c);
-        if (isTrainedDate(cs)) {
-          streak++;
-        } else {
-          var dayPlan = resolvePlanEntry(cs);
-          if (!dayPlan || dayPlan.mode !== 'rest') break;
-        }
-        if (cs <= earliestTrained) break;
-        c = addDays(c, -1);
-      }
-    }
+    var streakStats = computeStreakStats();
+    var streak = streakStats.current;
+    var bestStreak = streakStats.best;
 
     var all = keys.map(function (k) { return days[k]; });
     var trained = trainedDates.length;
@@ -3931,7 +4201,8 @@
     var withMeals = all.filter(hasMealContent).length;
 
     $('stats').innerHTML =
-      tile(streak, streak === 1 ? t('streak1') : t('streakN')) +
+      tile(streak, streak === 1 ? t('streak1') : t('streakN'), t('streakRestNote')) +
+      tile(bestStreak, t('bestStreak')) +
       tile(trained, trained === 1 ? t('workout1') : t('workoutN')) +
       tile(fmt(km, 2), t('totalKm')) +
       tile(fmt(kcal, 0), t('activeKcal')) +
@@ -4247,10 +4518,14 @@
 
   if ($('cardioCfgGoal')) {
     $('cardioCfgGoal').addEventListener('change', function () {
+      var oldGoal = cardioConfig.goal;
       cardioConfig.goal = this.value;
       saveCardioConfig();
       renderCardioConfigPanel();
-      // Los días de cardio del Plan semanal toman el nuevo objetivo al instante.
+      // Los días de cardio del Plan semanal toman el nuevo objetivo al
+      // instante, incluyendo sus días recomendados de descanso total.
+      if (syncPlanForCardio(oldGoal, cardioConfig.goal)) persistWeeklyPlan();
+      renderCardioActivitySelect();
       renderPlanViews();
     });
   }
@@ -4463,22 +4738,20 @@
         '</div>';
     }
 
-    if (planEntry.mode === 'rest' || (!weightsPart && !cardioPart)) {
-      var note = (t('splitNotes') && t('splitNotes')[split]) || t('rtNote');
-      body.innerHTML =
-        '<div class="today-rest-box">' +
-          '<h3 style="color:var(--fg);font-size:15px;margin:0">' + esc((dayNames[wd] || '') + ' · ' + t('todayRestDayTitle')) + '</h3>' +
-          '<p class="msg" style="margin:4px 0 0">' + esc(t('todayRestDayDesc')) + '</p>' +
-          '<p class="msg" style="margin:4px 0 0;color:var(--accent);font-size:13px">' + esc(note) + '</p>' +
-        '</div>';
+    var weightsScheduled = !!weightsPart;
+    var weightsExpanded = planCardIsExpanded(activeDate, 'weights');
+
+    // En días "Sin pesas" o de descanso no se muestra la rutina por defecto:
+    // solo un aviso claro con el acceso a Cardio y el botón para desplegarla.
+    if (!weightsScheduled && !weightsExpanded) {
+      body.innerHTML = planSkipNoticeHtml('weights', planEntry, false);
       return;
     }
 
-    // Si el Plan semanal marca "Solo Cardio", la rutina de pesas igualmente se
-    // muestra para que el usuario pueda entrenar fuerza si lo decide. El banner
-    // solo informa; nunca oculta ejercicios ni el botón de finalizar.
+    // Si el usuario decide entrenar fuerza igualmente, se usa la sesión que
+    // correspondería a ese día o la primera disponible de la división activa.
     var displayWeightsPart = weightsPart;
-    if (!displayWeightsPart && planEntry.mode === 'cardio') {
+    if (!displayWeightsPart) {
       displayWeightsPart = weightsOptionForWeekday(wd) || defaultComboWeightsPart(wd);
     }
     var exSplit = (displayWeightsPart && displayWeightsPart.split) || split;
@@ -4527,9 +4800,12 @@
       html = dayHeaderHtml + '<div class="today-ex-list">' + rowsHtml + '</div>';
     }
 
-    if (displayWeightsPart) html += finishRoutineButtonHtml(activeDate);
+    if (displayWeightsPart) {
+      var planForFinish = weightsScheduled ? null : getWeightsPlanForDate(activeDate, true);
+      html += finishRoutineButtonHtml(activeDate, planForFinish);
+    }
     if (planEntry.mode === 'combo' && cardioPart) html += cardioBoxHtml(cardioPart);
-    body.innerHTML = planModeBannerHtml('weights') + html;
+    body.innerHTML = (weightsScheduled ? planModeBannerHtml('weights') : planSkipNoticeHtml('weights', planEntry, true)) + html;
   }
 
   function renderRoutine() {
@@ -5011,6 +5287,20 @@
     sel.value = prev;
   }
 
+  // Ejercicios que el plan de hoy propone para la fecha activa. Se usan como
+  // primer grupo del desplegable de registro rápido para que cambiar de plan,
+  // división u objetivo se refleje también en las sugerencias de Pesas.
+  function getPlanExerciseKeysForPicker() {
+    var plan = getWeightsPlanForDate(currentDate());
+    var keys = [];
+    ((plan && plan.exercises) || []).forEach(function (ex) {
+      var key = getCanonicalExerciseKey(ex.key || ex.name);
+      if (!EX_NAME_MAP[key] || keys.indexOf(key) >= 0) return;
+      keys.push(key);
+    });
+    return keys;
+  }
+
   function renderLiftExerciseSelect(opts) {
     opts = opts || {};
     var sel = $('liftExerciseSelect');
@@ -5020,17 +5310,29 @@
     var filtered = ALL_EXERCISES.filter(function (item) {
       return getExerciseLiftGroups(item).indexOf(equip) >= 0 && muscleMatchesFilter(item, muscle);
     });
+    var planKeys = getPlanExerciseKeysForPicker();
+    var planKeyMap = {};
+    planKeys.forEach(function (key) { planKeyMap[key] = true; });
 
     var prev = sel.value;
     var html = '<option value="">' + esc(t('optSelectExercise')) + '</option>';
+    if (planKeys.length) {
+      html += '<optgroup label="' + attr(t('hTodayRoutine')) + '">';
+      planKeys.forEach(function (key) {
+        html += '<option value="' + esc(key) + '">' + esc(getExerciseName(key, curLang)) + '</option>';
+      });
+      html += '</optgroup>';
+    }
     filtered.forEach(function (item) {
+      if (planKeyMap[item.key]) return;
       html += '<option value="' + esc(item.key) + '">' + esc(getExerciseName(item.key, curLang)) + '</option>';
     });
     html += '<option value="' + CUSTOM_EXERCISE_VALUE + '">' + esc(t('optOtherExercise')) + '</option>';
     sel.innerHTML = html;
 
+    var availableKeys = planKeys.concat(filtered.map(function (item) { return item.key; }));
     var chosen = opts.exerciseKey || (opts.keepSelection === false ? '' : prev);
-    if (chosen && chosen !== CUSTOM_EXERCISE_VALUE && !filtered.some(function (it) { return it.key === chosen; })) {
+    if (chosen && chosen !== CUSTOM_EXERCISE_VALUE && availableKeys.indexOf(chosen) < 0) {
       chosen = '';
     }
     sel.value = chosen;
@@ -5079,6 +5381,21 @@
     $('liftExerciseSelect').addEventListener('change', function () {
       updateCustomExerciseVisibility();
       if (this.value && this.value !== CUSTOM_EXERCISE_VALUE) {
+        // Las sugerencias del plan pueden incluir material distinto al filtro
+        // actual; al elegirlas, alineamos el equipo para que el registro sea
+        // coherente (por ejemplo, un ejercicio de barra o peso corporal).
+        var item = EX_NAME_MAP[this.value];
+        var gtypeEl = $('gtype');
+        if (item && gtypeEl) {
+          var groups = getExerciseLiftGroups(item);
+          var currentGroup = normalizeLiftGroup(gtypeEl.value);
+          if (groups.length && groups.indexOf(currentGroup) < 0 && groups[0] !== currentGroup) {
+            gtypeEl.value = groups[0];
+            updateLiftWeightHint();
+            renderLiftExerciseSelect({ exerciseKey: this.value });
+            fillExList();
+          }
+        }
         autocompleteLastRecord(getExerciseName(this.value, curLang), { keepEquipment: true });
       } else {
         var noteEl = $('gLastRecordNote');
@@ -5879,8 +6196,11 @@
     renderTodayPlan();
     renderCalendar();
     renderWeekPlanner();
-    renderWeekStrip();
+    // La racha depende de los días de descanso del plan, así que las
+    // estadísticas también se refrescan al cambiar la planificación.
+    renderDays();
     renderTodayRoutine();
+    renderLiftExerciseSelect({ keepSelection: true });
     renderSuggestedCardio();
     if (typeof renderTemplates === 'function') renderTemplates();
   }
@@ -5902,6 +6222,7 @@
     updateLiftWeightHint();
     renderTodayRoutine();
     renderRoutine();
+    renderLiftExerciseSelect({ keepSelection: true });
     renderLifts();
     renderGymTotals();
     renderTotalHistory();
@@ -6476,6 +6797,7 @@
   };
   window.PulseFit.setCardioConfig = function (c) {
     c = c || {};
+    var oldGoal = cardioConfig.goal;
     if (c.goal && CARDIO_GOALS[c.goal]) cardioConfig.goal = c.goal;
     if (Array.isArray(c.equipment) && c.equipment.length) cardioConfig.equipment = normalizeCardioEquipment(c.equipment);
     ['plan', 'mode', 'enabled'].forEach(function (k) {
@@ -6485,6 +6807,7 @@
     if (c.days != null) cardioConfig.days = c.days;
     else delete cardioConfig.days;
     saveCardioConfig();
+    if (syncPlanForCardio(oldGoal, cardioConfig.goal)) persistWeeklyPlan();
     renderCardioConfigPanel();
     renderCardioActivitySelect();
     renderPlanViews();
@@ -6514,6 +6837,7 @@
   window.PulseFit.templates = templates;
   window.PulseFit.routineTemplates = templates;
   window.PulseFit.showTab = showTab;
+  window.PulseFit.toggleTodayPlanCard = toggleTodayPlanCard;
   window.PulseFit.resolvePlanEntry = resolvePlanEntry;
   window.PulseFit.planOptionsHtml = planOptionsHtml;
   window.PulseFit.weightsOptionsHtml = weightsOptionsHtml;

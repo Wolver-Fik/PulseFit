@@ -1,8 +1,8 @@
 // Guarda la app en el dispositivo para que abra sin conexión.
-// Si cambiás algún archivo, subí la versión nueva y cambiá el número de CACHE para que se actualice.
+// Si cambiás algún archivo, subí la versión nueva y cambiá el número de CACHE_NAME para que se actualice.
 /* Etapa 1: sube la version con cada cambio. activate solo purga CacheStorage:
    nunca elimina IndexedDB (pulsefit_db) ni localStorage. */
-var CACHE = 'pulsefit-v42';
+var CACHE_NAME = 'pulsefit-v45';
 var SHELL = [
   './',
   './index.html',
@@ -29,7 +29,7 @@ var SHELL = [
 self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(
-    caches.open(CACHE)
+    caches.open(CACHE_NAME)
       .then(function (c) { return c.addAll(SHELL); })
       .then(function () { return self.skipWaiting(); })
   );
@@ -40,7 +40,7 @@ self.addEventListener('activate', function (e) {
     caches.keys()
       .then(function (keys) {
         return Promise.all(
-          keys.filter(function (k) { return k.indexOf('pulsefit-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); })
+          keys.filter(function (k) { return k.indexOf('pulsefit-') === 0 && k !== CACHE_NAME; }).map(function (k) { return caches.delete(k); })
         );
       })
       .then(function () { return self.clients.claim(); })
@@ -67,7 +67,7 @@ self.addEventListener('fetch', function (e) {
         .then(function (res) {
           if (res && res.ok) {
             var copy = res.clone();
-            caches.open(CACHE).then(function (c) { c.put(req, copy); });
+            caches.open(CACHE_NAME).then(function (c) { c.put(req, copy); });
           }
           return res;
         })
@@ -96,7 +96,7 @@ self.addEventListener('fetch', function (e) {
         return fetch(req).then(function (res) {
           if (res && res.ok) {
             var copy = res.clone();
-            caches.open(CACHE).then(function (c) { c.put(req, copy); });
+            caches.open(CACHE_NAME).then(function (c) { c.put(req, copy); });
           }
           return res;
         });
@@ -112,7 +112,7 @@ self.addEventListener('fetch', function (e) {
         .then(function (res) {
           if (res && res.ok) {
             var copy = res.clone();
-            caches.open(CACHE).then(function (c) { c.put(req, copy); });
+            caches.open(CACHE_NAME).then(function (c) { c.put(req, copy); });
           }
           return res;
         })

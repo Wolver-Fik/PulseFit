@@ -168,7 +168,7 @@ window.PULSEFIT_I18N.pt = {
     5: { name: 'Empurrar A', sub: 'Peito, ombros e tríceps' },
     0: { name: 'Puxar A', sub: 'Costas e bíceps, com levantamento terra' },
     2: { name: 'Empurrar B', sub: 'Peito, ombros e tríceps' },
-    4: { name: 'Puxar B', sub: 'Costas e bíceps, com remada com barra' }
+    4: { name: 'Puxar B · Rotina em Casa', sub: 'Costas e bíceps, com remada com barra' }
   },
   repUnits: { perSide: 'por lado' },
   cfgCardioTitle: 'Configurar Plano de Cardio',
@@ -277,20 +277,20 @@ window.PULSEFIT_I18N.pt = {
       5: { name: 'Empurrar A', sub: 'Peito, ombros e tríceps' },
       0: { name: 'Puxar A', sub: 'Costas e bíceps, com levantamento terra' },
       2: { name: 'Empurrar B', sub: 'Peito, ombros e tríceps' },
-      4: { name: 'Puxar B', sub: 'Costas e bíceps, com remada com barra' }
+      4: { name: 'Puxar B · Rotina em Casa', sub: 'Costas e bíceps, com remada com barra' }
     },
     ppl: {
       0: { name: 'Empurrar A', sub: 'Peito, ombros e tríceps' },
       1: { name: 'Puxar A', sub: 'Costas e bíceps' },
-      2: { name: 'Pernas A', sub: 'Quadríceps, posteriores e panturrilhas' },
+      2: { name: 'Pernas A · PPL', sub: 'Quadríceps, posteriores e panturrilhas' },
       4: { name: 'Empurrar B', sub: 'Peito, ombros e tríceps' },
       5: { name: 'Puxar e Pernas', sub: 'Costas, bíceps e pernas' }
     },
     upper_lower: {
-      0: { name: 'Tronco A', sub: 'Peito, costas, ombros e braços' },
-      1: { name: 'Perna A', sub: 'Quadríceps, posteriores e panturrilhas' },
-      3: { name: 'Tronco B', sub: 'Peito, costas, ombros e braços' },
-      4: { name: 'Perna B', sub: 'Posteriores, quadríceps e glúteos' }
+      0: { name: 'Tronco A · Tronco/Pernas', sub: 'Peito, costas, ombros e braços' },
+      1: { name: 'Perna A · Tronco/Pernas', sub: 'Quadríceps, posteriores e panturrilhas' },
+      3: { name: 'Tronco B · Tronco/Pernas', sub: 'Peito, costas, ombros e braços' },
+      4: { name: 'Perna B · Tronco/Pernas', sub: 'Posteriores, quadríceps e glúteos' }
     },
     full_body: {
       0: { name: 'Full Body A', sub: 'Peito, costas, pernas e abdômen' },

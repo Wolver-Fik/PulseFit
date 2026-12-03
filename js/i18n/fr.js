@@ -168,7 +168,7 @@ window.PULSEFIT_I18N.fr = {
     5: { name: 'Poussée A', sub: 'Poitrine, épaules et triceps' },
     0: { name: 'Tirage A', sub: 'Dos et biceps, avec soulevé de terre' },
     2: { name: 'Poussée B', sub: 'Poitrine, épaules et triceps' },
-    4: { name: 'Tirage B', sub: 'Dos et biceps, avec rowing barre' }
+    4: { name: 'Tirage B · Routine maison', sub: 'Dos et biceps, avec rowing barre' }
   },
   repUnits: { perSide: 'par côté' },
   cfgCardioTitle: 'Configurer le plan de cardio',
@@ -277,20 +277,20 @@ window.PULSEFIT_I18N.fr = {
       5: { name: 'Poussée A', sub: 'Poitrine, épaules et triceps' },
       0: { name: 'Tirage A', sub: 'Dos et biceps, avec soulevé de terre' },
       2: { name: 'Poussée B', sub: 'Poitrine, épaules et triceps' },
-      4: { name: 'Tirage B', sub: 'Dos et biceps, avec rowing barre' }
+      4: { name: 'Tirage B · Routine maison', sub: 'Dos et biceps, avec rowing barre' }
     },
     ppl: {
       0: { name: 'Poussée A', sub: 'Poitrine, épaules et triceps' },
       1: { name: 'Tirage A', sub: 'Dos et biceps' },
-      2: { name: 'Jambes A', sub: 'Quadriceps, ischio-jambiers et mollets' },
+      2: { name: 'Jambes A · PPL', sub: 'Quadriceps, ischio-jambiers et mollets' },
       4: { name: 'Poussée B', sub: 'Poitrine, épaules et triceps' },
       5: { name: 'Tirage et Jambes', sub: 'Dos, biceps et jambes' }
     },
     upper_lower: {
-      0: { name: 'Haut du corps A', sub: 'Poitrine, dos, épaules et bras' },
-      1: { name: 'Bas du corps A', sub: 'Quadriceps, ischio-jambiers et mollets' },
-      3: { name: 'Haut du corps B', sub: 'Poitrine, dos, épaules et bras' },
-      4: { name: 'Bas du corps B', sub: 'Ischio-jambiers, quadriceps et fessiers' }
+      0: { name: 'Haut du corps A · Haut/Bas', sub: 'Poitrine, dos, épaules et bras' },
+      1: { name: 'Bas du corps A · Haut/Bas', sub: 'Quadriceps, ischio-jambiers et mollets' },
+      3: { name: 'Haut du corps B · Haut/Bas', sub: 'Poitrine, dos, épaules et bras' },
+      4: { name: 'Bas du corps B · Haut/Bas', sub: 'Ischio-jambiers, quadriceps et fessiers' }
     },
     full_body: {
       0: { name: 'Full Body A', sub: 'Poitrine, dos, jambes et abdos' },

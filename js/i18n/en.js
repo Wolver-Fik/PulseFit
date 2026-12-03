@@ -168,7 +168,7 @@ window.PULSEFIT_I18N.en = {
     5: { name: 'Push A', sub: 'Chest, shoulders & triceps' },
     0: { name: 'Pull A', sub: 'Back & biceps, with deadlift' },
     2: { name: 'Push B', sub: 'Chest, shoulders & triceps' },
-    4: { name: 'Pull B', sub: 'Back & biceps, with barbell row' }
+    4: { name: 'Pull B · Home Routine', sub: 'Back & biceps, with barbell row' }
   },
   repUnits: { perSide: 'per side' },
   cfgCardioTitle: 'Configure Cardio Plan',
@@ -277,20 +277,20 @@ window.PULSEFIT_I18N.en = {
       5: { name: 'Push A', sub: 'Chest, shoulders & triceps' },
       0: { name: 'Pull A', sub: 'Back & biceps, with deadlift' },
       2: { name: 'Push B', sub: 'Chest, shoulders & triceps' },
-      4: { name: 'Pull B', sub: 'Back & biceps, with barbell row' }
+      4: { name: 'Pull B · Home Routine', sub: 'Back & biceps, with barbell row' }
     },
     ppl: {
       0: { name: 'Push A', sub: 'Chest, shoulders & triceps' },
       1: { name: 'Pull A', sub: 'Back & biceps' },
-      2: { name: 'Legs A', sub: 'Quads, hamstrings & calves' },
+      2: { name: 'Legs A · PPL', sub: 'Quads, hamstrings & calves' },
       4: { name: 'Push B', sub: 'Chest, shoulders & triceps' },
       5: { name: 'Pull & Legs', sub: 'Back, biceps & legs' }
     },
     upper_lower: {
-      0: { name: 'Upper Body A', sub: 'Chest, back, shoulders & arms' },
-      1: { name: 'Lower Body A', sub: 'Quads, hamstrings & calves' },
-      3: { name: 'Upper Body B', sub: 'Chest, back, shoulders & arms' },
-      4: { name: 'Lower Body B', sub: 'Hamstrings, quads & glutes' }
+      0: { name: 'Upper Body A · Upper/Lower', sub: 'Chest, back, shoulders & arms' },
+      1: { name: 'Lower Body A · Upper/Lower', sub: 'Quads, hamstrings & calves' },
+      3: { name: 'Upper Body B · Upper/Lower', sub: 'Chest, back, shoulders & arms' },
+      4: { name: 'Lower Body B · Upper/Lower', sub: 'Hamstrings, quads & glutes' }
     },
     full_body: {
       0: { name: 'Full Body A', sub: 'Chest, back, legs & core' },

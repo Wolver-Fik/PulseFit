@@ -1248,6 +1248,31 @@
     return result;
   }
 
+  // Sesiones cuyo nombre puede confundirse con el de otra división (por
+  // ejemplo "Piernas A" de PPL frente a "Pierna A" de Torso/Pierna). Se
+  // muestran con el sufijo de su división para que el selector del Plan
+  // semanal no tenga etiquetas repetidas ni ambiguas:
+  //   "Tirón B · Rutina en Casa", "Piernas A · PPL",
+  //   "Torso A · Torso/Pierna", "Pierna A · Torso/Pierna",
+  //   "Torso B · Torso/Pierna" y "Pierna B · Torso/Pierna".
+  var SESSION_SPLIT_LABEL_DAYS = {
+    current: [4],
+    ppl: [2],
+    upper_lower: [0, 1, 3, 4]
+  };
+
+  function sessionQualifiedName(splitKey, dayKey, name) {
+    var base = String(name == null ? '' : name).trim();
+    if (!base) return '';
+    var days = SESSION_SPLIT_LABEL_DAYS[splitKey];
+    if (!days || days.indexOf(Number(dayKey)) < 0) return base;
+    var splitName = getSplitName(splitKey);
+    if (!splitName || splitName === splitKey) return base;
+    var suffix = ' · ' + splitName;
+    if (base.slice(-suffix.length) === suffix) return base;
+    return base + suffix;
+  }
+
   function getSplitSessionInfo(splitKey, dayKey) {
     var dict = (I18N[curLang] || I18N.es).splitSessions || {};
     var splitDict = dict[splitKey] || ((I18N.es.splitSessions || {})[splitKey] || {});
@@ -2826,12 +2851,14 @@
       (SPLIT_DAYS[splitKey] || []).slice().sort(function (a, b) { return (+a) - (+b); }).forEach(function (dayKey) {
         var sess = getSplitSessionInfo(splitKey, dayKey) || {};
         var dayName = dayNames[dayKey] || String((+dayKey) + 1);
-        var name = String(sess.name || '').trim() || (splitName + ' · ' + dayName);
+        var baseName = String(sess.name || '').trim() || (splitName + ' · ' + dayName);
+        var name = sessionQualifiedName(splitKey, dayKey, baseName);
         raw.push({
           id: 'routine:' + splitKey + ':' + dayKey,
           name: name,
+          baseName: baseName,
           qualifier: splitName,
-          aliases: [name]
+          aliases: baseName && baseName !== name ? [name, baseName] : [name]
         });
       });
     });
@@ -3036,29 +3063,63 @@
     health_steps: [0, 1, 2, 3, 4, 5]
   };
 
-  // La rutina en casa se reparte en cuatro días (lunes, martes, jueves y
-  // viernes) con sus bloques A/B de empuje y tirón. El resto de divisiones ya
-  // tiene sus días definidos en SPLIT_DAYS.
+  // Secuencias equilibradas por división. Cada día apunta a una sesión de la
+  // misma división para que el plan no mezcle bloques de rutinas distintas al
+  // cambiar de objetivo o de split.
   var SYNCED_SPLIT_WEEKDAYS = {
     current: [
-      { day: 0, session: 5 },
-      { day: 1, session: 0 },
-      { day: 3, session: 2 },
-      { day: 4, session: 4 }
+      { day: 0, session: 5 }, // Empuje A
+      { day: 1, session: 0 }, // Tirón A
+      { day: 3, session: 2 }, // Empuje B
+      { day: 4, session: 4 }  // Tirón B
+    ],
+    ppl: [
+      { day: 0, session: 0 }, // Empuje A
+      { day: 1, session: 1 }, // Tirón A
+      { day: 2, session: 2 }, // Piernas A
+      { day: 4, session: 4 }, // Empuje B
+      { day: 5, session: 5 }  // Tirón y piernas
+    ],
+    upper_lower: [
+      { day: 0, session: 0 }, // Torso A
+      { day: 1, session: 1 }, // Pierna A
+      { day: 3, session: 3 }, // Torso B
+      { day: 4, session: 4 }  // Pierna B
+    ],
+    full_body: [
+      { day: 0, session: 0 }, // Full Body A
+      { day: 2, session: 2 }, // Full Body B
+      { day: 4, session: 4 }  // Full Body C
     ]
   };
 
-  function splitSessionSchedule(splitKey) {
+  // Variante híbrida de 5 días: torso/pierna al inicio, PPL en el centro y
+  // pierna al final. Solo se usa cuando se pide explícitamente el modo
+  // híbrido; las divisiones estándar nunca mezclan sus sesiones.
+  var SYNCED_HYBRID_WEEKDAYS = [
+    { day: 0, split: 'upper_lower', session: 0 }, // Torso A
+    { day: 1, split: 'upper_lower', session: 1 }, // Pierna A
+    { day: 3, split: 'ppl', session: 0 },         // Empuje A · PPL
+    { day: 4, split: 'ppl', session: 1 },         // Tirón A · PPL
+    { day: 5, split: 'upper_lower', session: 4 }  // Pierna B
+  ];
+
+  function splitSessionSchedule(splitKey, options) {
+    if (options && options.hybrid) {
+      return SYNCED_HYBRID_WEEKDAYS.map(function (item) {
+        return { day: item.day, split: item.split, session: item.session };
+      });
+    }
     var fixed = SYNCED_SPLIT_WEEKDAYS[splitKey];
     if (fixed) {
       return fixed.map(function (item) {
-        return { day: item.day, session: item.session };
+        return { day: item.day, split: splitKey, session: item.session };
       });
     }
     return (SPLIT_DAYS[splitKey] || []).slice().sort(function (a, b) {
       return (+a) - (+b);
     }).map(function (dayKey) {
-      return { day: +dayKey, session: +dayKey };
+      return { day: +dayKey, split: splitKey, session: +dayKey };
     });
   }
 
@@ -3093,8 +3154,9 @@
     var cardioAvailable = cardioIsEnabled();
     var weightsByDay = {}, cardioByDay = {};
 
-    splitSessionSchedule(split).forEach(function (item) {
-      weightsByDay[item.day] = 'routine:' + split + ':' + item.session;
+    splitSessionSchedule(split, options).forEach(function (item) {
+      var sessionSplit = item.split || split;
+      weightsByDay[item.day] = 'routine:' + sessionSplit + ':' + item.session;
     });
     (SYNCED_CARDIO_WEEKDAYS[goal] || SYNCED_CARDIO_WEEKDAYS.fat_loss).forEach(function (wd) {
       cardioByDay[wd] = true;
@@ -3145,6 +3207,18 @@
   function syncPlanForSplit(oldSplit, newSplit) {
     if (!newSplit || !SPLIT_DAYS[newSplit] || oldSplit === newSplit) return false;
     return syncPlanFromActiveConfigs({ split: newSplit, weights: true, cardio: false });
+  }
+
+  // Cambiar de objetivo rehace las sesiones de pesas con la división activa.
+  // Así no quedan bloques sueltos de una división anterior mezclados con la
+  // secuencia nueva (por ejemplo, un "Tirón B" de casa antes de un "Torso A").
+  function syncPlanForRoutineGoal(oldGoal, newGoal) {
+    var goal = newGoal || routineConfig.goal;
+    if (!GOALS[goal] || (oldGoal && goal === oldGoal)) return false;
+    // Una plantilla activa manda sobre el autogenerador hasta que el usuario
+    // vuelva a elegir una división estándar.
+    if (routineConfig.activeTemplateId) return false;
+    return syncPlanFromActiveConfigs({ weights: true, cardio: false });
   }
 
   function syncPlanForCardio(oldGoal, newGoal) {
@@ -5494,9 +5568,13 @@
 
   if ($('cfgGoal')) {
     $('cfgGoal').addEventListener('change', function () {
+      var oldGoal = routineConfig.goal;
       routineConfig.goal = this.value;
       saveConfig();
       syncTimerToGoal(this.value);
+      // Rehace la semana con la división activa para no arrastrar sesiones de
+      // otra rutina al cambiar el objetivo.
+      if (syncPlanForRoutineGoal(oldGoal, this.value)) persistWeeklyPlan();
       var goalDef = GOALS[this.value] || GOALS.hypertrophy;
       $('gsets').value = goalDef.defaultSets;
       $('greps').value = goalDef.defaultReps;
@@ -6782,6 +6860,7 @@
   window.PulseFit.setRoutineConfig = function (c) {
     c = c || {};
     var oldSplit = routineConfig.split;
+    var oldGoal = routineConfig.goal;
     if (c.goal && GOALS[c.goal]) routineConfig.goal = c.goal;
     if (c.split && SPLIT_DAYS[c.split]) routineConfig.split = c.split;
     if (routineConfig.split !== oldSplit && !c.activeTemplateId) {
@@ -6790,7 +6869,10 @@
     }
     if (Array.isArray(c.equipment) && c.equipment.length) routineConfig.equipment = c.equipment;
     saveConfig();
-    if (syncPlanForSplit(oldSplit, routineConfig.split)) persistWeeklyPlan();
+    var planChanged = routineConfig.split !== oldSplit
+      ? syncPlanForSplit(oldSplit, routineConfig.split)
+      : syncPlanForRoutineGoal(oldGoal, routineConfig.goal);
+    if (planChanged) persistWeeklyPlan();
     renderConfigPanel();
     renderRoutine();
     renderPlanViews();

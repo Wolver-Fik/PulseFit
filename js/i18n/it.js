@@ -168,7 +168,7 @@ window.PULSEFIT_I18N.it = {
     5: { name: 'Spinta A', sub: 'Petto, spalle e tricipiti' },
     0: { name: 'Trazione A', sub: 'Schiena e bicipiti, con stacco da terra' },
     2: { name: 'Spinta B', sub: 'Petto, spalle e tricipiti' },
-    4: { name: 'Trazione B', sub: 'Schiena e bicipiti, con rematore con bilanciere' }
+    4: { name: 'Trazione B · Scheda a casa', sub: 'Schiena e bicipiti, con rematore con bilanciere' }
   },
   repUnits: { perSide: 'per lato' },
   cfgCardioTitle: 'Configura piano cardio',
@@ -277,20 +277,20 @@ window.PULSEFIT_I18N.it = {
       5: { name: 'Spinta A', sub: 'Petto, spalle e tricipiti' },
       0: { name: 'Trazione A', sub: 'Schiena e bicipiti, con stacco da terra' },
       2: { name: 'Spinta B', sub: 'Petto, spalle e tricipiti' },
-      4: { name: 'Trazione B', sub: 'Schiena e bicipiti, con rematore con bilanciere' }
+      4: { name: 'Trazione B · Scheda a casa', sub: 'Schiena e bicipiti, con rematore con bilanciere' }
     },
     ppl: {
       0: { name: 'Spinta A', sub: 'Petto, spalle e tricipiti' },
       1: { name: 'Trazione A', sub: 'Schiena e bicipiti' },
-      2: { name: 'Gambe A', sub: 'Quadricipiti, femorali e polpacci' },
+      2: { name: 'Gambe A · PPL', sub: 'Quadricipiti, femorali e polpacci' },
       4: { name: 'Spinta B', sub: 'Petto, spalle e tricipiti' },
       5: { name: 'Trazione e Gambe', sub: 'Schiena, bicipiti e gambe' }
     },
     upper_lower: {
-      0: { name: 'Torso A', sub: 'Petto, schiena, spalle e braccia' },
-      1: { name: 'Gambe A', sub: 'Quadricipiti, femorali e polpacci' },
-      3: { name: 'Torso B', sub: 'Petto, schiena, spalle e braccia' },
-      4: { name: 'Gambe B', sub: 'Femorali, quadricipiti e glutei' }
+      0: { name: 'Torso A · Torso/Gambe', sub: 'Petto, schiena, spalle e braccia' },
+      1: { name: 'Gambe A · Torso/Gambe', sub: 'Quadricipiti, femorali e polpacci' },
+      3: { name: 'Torso B · Torso/Gambe', sub: 'Petto, schiena, spalle e braccia' },
+      4: { name: 'Gambe B · Torso/Gambe', sub: 'Femorali, quadricipiti e glutei' }
     },
     full_body: {
       0: { name: 'Full Body A', sub: 'Petto, schiena, gambe e addome' },

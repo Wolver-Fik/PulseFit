@@ -168,7 +168,7 @@ window.PULSEFIT_I18N.de = {
     5: { name: 'Push A', sub: 'Brust, Schultern & Trizeps' },
     0: { name: 'Pull A', sub: 'Rücken & Bizeps, mit Kreuzheben' },
     2: { name: 'Push B', sub: 'Brust, Schultern & Trizeps' },
-    4: { name: 'Pull B', sub: 'Rücken & Bizeps, mit Langhantelrudern' }
+    4: { name: 'Pull B · Heimplan', sub: 'Rücken & Bizeps, mit Langhantelrudern' }
   },
   repUnits: { perSide: 'pro Seite' },
   cfgCardioTitle: 'Cardio-Plan anpassen',
@@ -277,20 +277,20 @@ window.PULSEFIT_I18N.de = {
       5: { name: 'Push A', sub: 'Brust, Schultern und Trizeps' },
       0: { name: 'Pull A', sub: 'Rücken und Bizeps, mit Kreuzheben' },
       2: { name: 'Push B', sub: 'Brust, Schultern und Trizeps' },
-      4: { name: 'Pull B', sub: 'Rücken und Bizeps, mit Langhantelrudern' }
+      4: { name: 'Pull B · Heimplan', sub: 'Rücken und Bizeps, mit Langhantelrudern' }
     },
     ppl: {
       0: { name: 'Push A', sub: 'Brust, Schultern und Trizeps' },
       1: { name: 'Pull A', sub: 'Rücken und Bizeps' },
-      2: { name: 'Beine A', sub: 'Quadrizeps, Beinbeuger und Waden' },
+      2: { name: 'Beine A · PPL', sub: 'Quadrizeps, Beinbeuger und Waden' },
       4: { name: 'Push B', sub: 'Brust, Schultern und Trizeps' },
       5: { name: 'Pull & Beine', sub: 'Rücken, Bizeps und Beine' }
     },
     upper_lower: {
-      0: { name: 'Oberkörper A', sub: 'Brust, Rücken, Schultern und Arme' },
-      1: { name: 'Unterkörper A', sub: 'Quadrizeps, Beinbeuger und Waden' },
-      3: { name: 'Oberkörper B', sub: 'Brust, Rücken, Schultern und Arme' },
-      4: { name: 'Unterkörper B', sub: 'Beinbeuger, Quadrizeps und Gesäß' }
+      0: { name: 'Oberkörper A · Ober/Unter', sub: 'Brust, Rücken, Schultern und Arme' },
+      1: { name: 'Unterkörper A · Ober/Unter', sub: 'Quadrizeps, Beinbeuger und Waden' },
+      3: { name: 'Oberkörper B · Ober/Unter', sub: 'Brust, Rücken, Schultern und Arme' },
+      4: { name: 'Unterkörper B · Ober/Unter', sub: 'Beinbeuger, Quadrizeps und Gesäß' }
     },
     full_body: {
       0: { name: 'Full Body A', sub: 'Brust, Rücken, Beine und Rumpf' },

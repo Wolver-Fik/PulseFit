@@ -168,7 +168,7 @@ window.PULSEFIT_I18N.es = {
     5: { name: 'Empuje A', sub: 'Pecho, hombros y tríceps' },
     0: { name: 'Tirón A', sub: 'Espalda y bíceps, con peso muerto' },
     2: { name: 'Empuje B', sub: 'Pecho, hombros y tríceps' },
-    4: { name: 'Tirón B', sub: 'Espalda y bíceps, con remo con barra' }
+    4: { name: 'Tirón B · Rutina en Casa', sub: 'Espalda y bíceps, con remo con barra' }
   },
   repUnits: { perSide: 'por lado' },
   cfgCardioTitle: 'Configurar Plan de Cardio',
@@ -277,20 +277,20 @@ window.PULSEFIT_I18N.es = {
       5: { name: 'Empuje A', sub: 'Pecho, hombros y tríceps' },
       0: { name: 'Tirón A', sub: 'Espalda y bíceps, con peso muerto' },
       2: { name: 'Empuje B', sub: 'Pecho, hombros y tríceps' },
-      4: { name: 'Tirón B', sub: 'Espalda y bíceps, con remo con barra' }
+      4: { name: 'Tirón B · Rutina en Casa', sub: 'Espalda y bíceps, con remo con barra' }
     },
     ppl: {
       0: { name: 'Empuje A', sub: 'Pecho, hombros y tríceps' },
       1: { name: 'Tirón A', sub: 'Espalda y bíceps' },
-      2: { name: 'Piernas A', sub: 'Cuádriceps, femorales y gemelos' },
+      2: { name: 'Piernas A · PPL', sub: 'Cuádriceps, femorales y gemelos' },
       4: { name: 'Empuje B', sub: 'Pecho, hombros y tríceps' },
       5: { name: 'Tirón y Piernas', sub: 'Espalda, bíceps y piernas' }
     },
     upper_lower: {
-      0: { name: 'Torso A', sub: 'Pecho, espalda, hombros y brazos' },
-      1: { name: 'Pierna A', sub: 'Cuádriceps, femorales y gemelos' },
-      3: { name: 'Torso B', sub: 'Pecho, espalda, hombros y brazos' },
-      4: { name: 'Pierna B', sub: 'Femorales, cuádriceps y glúteos' }
+      0: { name: 'Torso A · Torso/Pierna', sub: 'Pecho, espalda, hombros y brazos' },
+      1: { name: 'Pierna A · Torso/Pierna', sub: 'Cuádriceps, femorales y gemelos' },
+      3: { name: 'Torso B · Torso/Pierna', sub: 'Pecho, espalda, hombros y brazos' },
+      4: { name: 'Pierna B · Torso/Pierna', sub: 'Femorales, cuádriceps y glúteos' }
     },
     full_body: {
       0: { name: 'Full Body A', sub: 'Pecho, espalda, piernas y core' },
